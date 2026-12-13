@@ -47,7 +47,9 @@ async function openApp(url, { query = '', viewport = { width: 390, height: 844 }
   return { browser, page };
 }
 
+// Opens one photo (or several, given an array) in place of whatever was open before.
 async function loadPhoto(page, file) {
+  await page.evaluate(() => window.__film.clear());
   await page.setInputFiles('#file', file);
   await page.waitForFunction(() => window.__film.state.fullW > 0 && document.getElementById('busy').hidden, null, {
     timeout: 180000,

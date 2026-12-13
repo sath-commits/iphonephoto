@@ -7,7 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Negative. Film looks for phone photos</title>
-    <meta name="description" content="Turn phone photos into 35mm colour negative film. Runs entirely in your browser." />
+    <meta name="description" content="Give phone photos the look of 35mm colour negative film. Four looks, whole batches, full-size export. Runs entirely in your browser, nothing is uploaded." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui.css" />
   </head>
   <body>
@@ -15,39 +16,128 @@
       <header class="bar">
         <span class="mark">Negative</span>
         <span class="meta" id="meta"></span>
+        <button class="bar-btn" id="help" type="button">How it works</button>
       </header>
 
       <section class="stage" id="stage">
         <canvas id="view" aria-label="Photo preview. Press and hold to see the original."></canvas>
         <div class="badge" id="badge" aria-hidden="true">Original</div>
-        <button class="empty" id="empty" type="button">
-          <span class="empty-title">Choose a photo</span>
-          <span class="empty-sub">JPEG, PNG or HEIC. It never leaves this device.</span>
-        </button>
-        <div class="busy" id="busy" hidden>
-          <span id="busy-text">Developing</span>
-          <div class="progress"><i id="progress"></i></div>
+        <button class="compare" id="compare" type="button" aria-label="Hold to see the original photo">Hold to compare</button>
+
+        <div class="landing" id="landing">
+          <figure class="demo" id="demo">
+            <img class="demo-after" src="/demo/after.jpg" width="1600" height="1067" alt="The same photo after the film look: softer, with muted greens and a paler sky." />
+            <img class="demo-before" src="/demo/before.jpg" width="1600" height="1067" alt="A phone photo of a villa on a lake under a bright blue sky." />
+            <span class="demo-tag demo-tag-before" aria-hidden="true">Phone</span>
+            <span class="demo-tag demo-tag-after" aria-hidden="true">Film</span>
+            <span class="demo-handle" aria-hidden="true"><i></i></span>
+            <input class="demo-range" type="range" min="0" max="100" value="50" aria-label="Drag to compare the phone photo with the film version" />
+          </figure>
+
+          <div class="pitch">
+            <h1>Phone photos, developed like 35mm film.</h1>
+            <p class="lede">Add your photos, pick a film look, save them at full size. It all runs on this device, so nothing is ever uploaded.</p>
+            <div class="cta">
+              <button class="primary" id="choose" type="button">Choose photos</button>
+              <button class="link" id="try-sample" type="button">or try the sample photo</button>
+            </div>
+            <ol class="points">
+              <li><b>Four looks, tuned against real film scans.</b> Alpine, Riviera, Dune and Coast.</li>
+              <li><b>One photo or a whole roll.</b> Add as many as you like and export them together.</li>
+              <li><b>Full size out.</b> A 48 MP photo comes back as a 48 MP JPEG.</li>
+            </ol>
+          </div>
         </div>
-        <p class="error" id="error" role="alert" hidden></p>
+
+        <div class="dock">
+          <div class="busy" id="busy" hidden>
+            <span id="busy-text">Developing</span>
+            <div class="progress"><i id="progress"></i></div>
+            <button class="busy-cancel" id="busy-cancel" type="button" hidden>Stop</button>
+          </div>
+          <div class="result" id="result" hidden>
+            <span id="result-text"></span>
+            <button class="result-save" id="result-save" type="button">Save</button>
+            <button class="result-close" id="result-close" type="button" aria-label="Dismiss">✕</button>
+          </div>
+          <p class="toast" id="toast" role="status" hidden></p>
+          <p class="error" id="error" role="alert" hidden></p>
+        </div>
       </section>
+
+      <div class="strip" id="strip" hidden aria-label="Photos"></div>
 
       <section class="controls" id="controls" aria-label="Adjustments">
         <div class="looks" id="looks" role="radiogroup" aria-label="Look"></div>
+        <p class="blurb" id="blurb"></p>
+        <div class="tools" id="tools" role="tablist" aria-label="Adjust"></div>
         <div class="sliders" id="sliders"></div>
         <div class="actions">
-          <button class="ghost" id="open" type="button">Open</button>
           <label class="toggle">
             <input type="checkbox" id="crop" />
             <span class="box" aria-hidden="true"></span>
             <span>3:2 crop</span>
           </label>
+          <button class="ghost" id="export-one" type="button" hidden>This one</button>
           <button class="primary" id="export" type="button" disabled>Export JPEG</button>
         </div>
         <div class="debug" id="debug" hidden></div>
       </section>
 
-      <input id="file" type="file" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif" hidden />
+      <input id="file" type="file" multiple accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif" hidden />
     </main>
+
+    <dialog class="sheet" id="sheet" aria-labelledby="sheet-title">
+      <div class="sheet-head">
+        <h2 id="sheet-title">How Negative works</h2>
+        <button class="bar-btn" id="sheet-close" type="button">Close</button>
+      </div>
+      <div class="sheet-body">
+        <p>
+          Negative re-develops a phone photo the way colour negative film would have caught it: slightly softer detail, highlights that
+          roll off gently, film colour, a faint glow around bright light, and grain.
+        </p>
+        <p>It runs entirely in your browser. Your photos stay on this device and are never uploaded.</p>
+
+        <h3>In four steps</h3>
+        <ol class="steps">
+          <li>Add one photo or many. JPEG, PNG and HEIC all work.</li>
+          <li>Pick a look. The small previews show your own photo in each one.</li>
+          <li>Adjust if you want to. The default is meant to look right as it is.</li>
+          <li>Export. On a phone, choose <b>Save Image</b> in the share sheet to put it in your photo library.</li>
+        </ol>
+
+        <h3>The looks</h3>
+        <dl id="help-looks"></dl>
+
+        <h3>The controls</h3>
+        <dl>
+          <dt>Strength</dt>
+          <dd>How much of the film look is mixed in. 0 is your original photo.</dd>
+          <dt>Exposure</dt>
+          <dd>Brighter or darker, in stops, like opening or closing the lens.</dd>
+          <dt>Warmth</dt>
+          <dd>Shifts the whole photo towards gold or towards blue.</dd>
+          <dt>Shadows</dt>
+          <dd>"film" keeps the look's own shadow colour. Drag right for cooler, greener shadows, left for warmer, browner ones.</dd>
+          <dt>Grain</dt>
+          <dd>The amount of film grain. It is sized for the full photo, so judge it on the export.</dd>
+          <dt>Halation</dt>
+          <dd>The soft red glow film shows around bright lights and edges.</dd>
+          <dt>3:2 crop</dt>
+          <dd>Trims the photo to the shape of a 35mm frame.</dd>
+        </dl>
+
+        <h3>Good to know</h3>
+        <ul>
+          <li>Press and hold the photo to see the original.</li>
+          <li>The arrow beside a slider puts it back to the look's default.</li>
+          <li>The look and slider settings apply to every photo you have added.</li>
+          <li>Exports are full size, so a big batch takes a little while. Keep this tab open until it finishes.</li>
+        </ul>
+      </div>
+    </dialog>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

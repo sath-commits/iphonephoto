@@ -2,7 +2,7 @@
 //  1. every control sits in the lower part of the screen, inside the viewport, with a
 //     touch target of at least 44px, so one thumb reaches it without scrolling
 //  2. moving a slider puts a new frame on screen in under 100 ms
-// Usage: node scripts/check-ui.cjs <photo>
+// Usage: node scripts/check-ui.cjs <photo> [more photos]
 // Runs in headless Chromium on a software GPU, so timings are a pessimistic stand-in for a phone.
 const path = require('node:path');
 const fs = require('node:fs');
@@ -13,12 +13,12 @@ const VIEW = { width: 390, height: 844 };
 const THUMB_TOP = VIEW.height * 0.4;
 
 (async () => {
-  const file = path.resolve(process.argv[2]);
+  const files = process.argv.slice(2).map((f) => path.resolve(f));
   const server = await startServer();
   const { browser, page } = await openApp(server.url, { viewport: VIEW });
   let failed = false;
   try {
-    await loadPhoto(page, file);
+    await loadPhoto(page, files);
     const dir = path.join(ROOT, 'out', 'ui');
     fs.mkdirSync(dir, { recursive: true });
     await page.screenshot({ path: path.join(dir, 'phone.png') });
@@ -30,9 +30,14 @@ const THUMB_TOP = VIEW.height * 0.4;
         out.push({ name, top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height), w: Math.round(r.width) });
       };
       document.querySelectorAll('#looks .look').forEach((b) => add('look ' + b.textContent, b));
-      document.querySelectorAll('#sliders .slider').forEach((row) => add('slider ' + row.querySelector('label').textContent, row));
-      add('Open', document.getElementById('open'));
+      // On a phone one slider shows at a time, chosen from the row of tools.
+      document.querySelectorAll('#tools .tool').forEach((b) => add('tool ' + b.querySelector('.tool-name').textContent, b));
+      add('slider (active)', document.querySelector('#sliders .slider.active'));
+      document.querySelectorAll('#strip .thumb-pick').forEach((b, i) => add('photo ' + (i + 1), b));
+      add('Add photos', document.getElementById('add'));
       add('3:2 crop', document.querySelector('.toggle'));
+      const one = document.getElementById('export-one');
+      if (!one.hidden) add('This one', one);
       add('Export', document.getElementById('export'));
       const canvas = document.getElementById('view').getBoundingClientRect();
       return { out, scrolls: document.documentElement.scrollHeight > innerHeight + 1, canvas: { w: Math.round(canvas.width), h: Math.round(canvas.height) } };
@@ -52,6 +57,7 @@ const THUMB_TOP = VIEW.height * 0.4;
       const px = new Uint8Array(4);
       const res = {};
       for (const input of document.querySelectorAll('#sliders input')) {
+        document.querySelector(`.tool[aria-controls="row-${input.id.slice(2)}"]`).click();
         const min = Number(input.min), max = Number(input.max);
         const t = [];
         for (let i = 0; i < 16; i++) {

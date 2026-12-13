@@ -16,3 +16,7 @@ test-inputs/
 *.heic
 *.heif
 *.dng
+
+# The one exception: a stock demo photo (Unsplash) for the landing screen, and its film version.
+!public/demo/before.jpg
+!public/demo/after.jpg

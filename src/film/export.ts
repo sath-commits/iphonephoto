@@ -89,47 +89,51 @@ export async function exportJpeg(
   const cols = Math.ceil(frame.w / tileW);
   let tiles = 0;
 
-  for (let ry = 0; ry < rows; ry++) {
-    const iy = ry * tileH;
-    const ih = Math.min(tileH, frame.h - iy);
-    for (let cx = 0; cx < cols; cx++) {
-      const ix = cx * tileW;
-      const iw = Math.min(tileW, frame.w - ix);
-      // Pad the tile, but never past the frame: the frame edge is a real edge.
-      const px0 = Math.max(0, ix - PAD);
-      const py0 = Math.max(0, iy - PAD);
-      const px1 = Math.min(frame.w, ix + iw + PAD);
-      const py1 = Math.min(frame.h, iy + ih + PAD);
-      const pw = px1 - px0;
-      const ph = py1 - py0;
+  // The progress callback may throw to stop a batch; the GPU targets are handed back either way.
+  try {
+    for (let ry = 0; ry < rows; ry++) {
+      const iy = ry * tileH;
+      const ih = Math.min(tileH, frame.h - iy);
+      for (let cx = 0; cx < cols; cx++) {
+        const ix = cx * tileW;
+        const iw = Math.min(tileW, frame.w - ix);
+        // Pad the tile, but never past the frame: the frame edge is a real edge.
+        const px0 = Math.max(0, ix - PAD);
+        const py0 = Math.max(0, iy - PAD);
+        const px1 = Math.min(frame.w, ix + iw + PAD);
+        const py1 = Math.min(frame.h, iy + ih + PAD);
+        const pw = px1 - px0;
+        const ph = py1 - py0;
 
-      // Cut the tile out with a 2D canvas. Cropping with createImageBitmap(bitmap, x, y, w, h)
-      // reads the wrong region in Chromium when the photo carries an EXIF rotation.
-      if (cut.width !== pw || cut.height !== ph) {
-        cut.width = pw;
-        cut.height = ph;
+        // Cut the tile out with a 2D canvas. Cropping with createImageBitmap(bitmap, x, y, w, h)
+        // reads the wrong region in Chromium when the photo carries an EXIF rotation.
+        if (cut.width !== pw || cut.height !== ph) {
+          cut.width = pw;
+          cut.height = ph;
+        }
+        cutCtx.drawImage(full, frame.x + px0, frame.y + py0, pw, ph, 0, 0, pw, ph);
+        pipeline.renderTile(settings, cut, pw, ph, ix - px0, iy - py0, iw, ih, px0, py0, frame.w, frame.h, scratch);
+
+        // Copy the tile's rows into the strip.
+        for (let y = 0; y < ih; y++) {
+          const src = y * iw * 4;
+          strip.set(scratch.subarray(src, src + iw * 4), (y * frame.w + ix) * 4);
+        }
+        tiles++;
       }
-      cutCtx.drawImage(full, frame.x + px0, frame.y + py0, pw, ph, 0, 0, pw, ph);
-      pipeline.renderTile(settings, cut, pw, ph, ix - px0, iy - py0, iw, ih, px0, py0, frame.w, frame.h, scratch);
 
-      // Copy the tile's rows into the strip.
-      for (let y = 0; y < ih; y++) {
-        const src = y * iw * 4;
-        strip.set(scratch.subarray(src, src + iw * 4), (y * frame.w + ix) * 4);
+      if (ctx) {
+        ctx.putImageData(new ImageData(strip.subarray(0, frame.w * ih * 4), frame.w, ih), 0, iy);
+      } else {
+        encoder!.write(strip, ih);
       }
-      tiles++;
+      opts.onProgress?.((ry + 1) / rows);
+      await nextFrame(); // let the progress bar paint
     }
-
-    if (ctx) {
-      ctx.putImageData(new ImageData(strip.subarray(0, frame.w * ih * 4), frame.w, ih), 0, iy);
-    } else {
-      encoder!.write(strip, ih);
-    }
-    opts.onProgress?.((ry + 1) / rows);
-    await nextFrame(); // let the progress bar paint
+  } finally {
+    pipeline.endExport();
+    cut.width = cut.height = 0;
   }
-  pipeline.endExport();
-  cut.width = cut.height = 0;
 
   let blob: Blob;
   if (ctx) {
