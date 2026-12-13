@@ -1,0 +1,223 @@
+/**
+ * Looks. Every look is a set of constants for the same shader pipeline.
+ * All colour values are in linear light unless a comment says otherwise.
+ * Tune here; nothing in the shaders is look-specific.
+ */
+
+/** Hue band order. Centres are OKLCh hue angles in degrees (see BAND_CENTERS). */
+export const BAND_NAMES = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'] as const;
+export const BAND_CENTERS = [25, 55, 100, 140, 195, 255, 305, 345];
+
+/** [hue shift in degrees, chroma multiplier, lightness multiplier] */
+export type Band = [number, number, number];
+
+export interface Look {
+  id: string;
+  name: string;
+  blurb: string;
+
+  // Stage 2: de-digitize
+  /** Gaussian sigma as a fraction of the frame's long edge. */
+  soften: number;
+
+  // Stage 3: exposure and tone
+  /** Exposure offset in stops, applied before the curve. */
+  exposure: number;
+  /** White balance multipliers, applied before the curve. */
+  wb: [number, number, number];
+  /** Slope of the curve around the pivot (1 = unchanged). */
+  contrast: number;
+  /** Linear value that the contrast pivots around. */
+  pivot: number;
+  /** Linear value where the shoulder starts to bend. */
+  knee: number;
+  /** Linear value the shoulder approaches but never reaches. */
+  white: number;
+  /** Black floor per channel, linear. Sets how far above pure black the darkest tone sits, and its tint. */
+  black: [number, number, number];
+
+  // Stage 4: film colour
+  /** Tint multiplied into shadows and low midtones. */
+  shadowTint: [number, number, number];
+  /** Linear luminance below which the shadow tint is fully applied / fades out. */
+  shadowRange: number;
+  /** Tint multiplied into highlights. */
+  highlightTint: [number, number, number];
+  /** Global chroma multiplier (OKLCh). */
+  saturation: number;
+  /** Subtractive saturation: >0 makes saturated colours denser and darker. */
+  density: number;
+  /** Per-hue adjustments in BAND_NAMES order. */
+  bands: Band[];
+
+  // Stage 5: halation
+  halation: {
+    amount: number;
+    /** Linear luminance where highlights start to bleed. */
+    threshold: number;
+    /** Blur sigma as a fraction of the frame's long edge. */
+    radius: number;
+    tint: [number, number, number];
+  };
+
+  // Stage 6: grain
+  grain: {
+    /** Standard deviation in display-encoded units at midtones, once the frame is 2600px or wider. */
+    amount: number;
+    /** Fine grain cells across the frame's long edge. */
+    cells: number;
+    /** 0 = pure luminance grain, 1 = fully independent per channel. */
+    chroma: number;
+    /** Relative strength in deep shadows and in highlights (midtones are 1). */
+    shadows: number;
+    highlights: number;
+  };
+}
+
+const B = (shift = 0, chroma = 1, light = 1): Band => [shift, chroma, light];
+
+/**
+ * Alpine. Tuned to reference/alpine: muted mountain and forest scans.
+ * Olive greens, pale cyan skies, cream highlights, warm brown-black floor.
+ */
+const alpine: Look = {
+  id: 'alpine',
+  name: 'Alpine',
+  blurb: 'Muted mountain film. Olive greens, pale cyan sky.',
+  soften: 0.00055,
+  exposure: 0.15,
+  wb: [1.04, 1.0, 0.93],
+  contrast: 1.1,
+  pivot: 0.2,
+  knee: 0.42,
+  white: 0.86,
+  black: [0.0098, 0.0072, 0.0062],
+  shadowTint: [0.95, 1.02, 1.02],
+  shadowRange: 0.22,
+  highlightTint: [1.03, 1.0, 0.93],
+  saturation: 0.9,
+  density: 0.12,
+  bands: [
+    B(4, 0.95, 1.0), // red
+    B(2, 1.02, 1.0), // orange
+    B(-4, 0.95, 0.98), // yellow
+    B(-12, 0.68, 0.92), // green -> olive
+    B(-6, 0.55, 1.0), // aqua
+    B(-28, 0.38, 1.12), // blue -> pale cyan
+    B(-12, 0.6, 1.0), // purple
+    B(0, 0.85, 1.0), // magenta
+  ],
+  halation: { amount: 0.5, threshold: 0.55, radius: 0.006, tint: [1.0, 0.3, 0.08] },
+  grain: { amount: 0.034, cells: 2600, chroma: 0.28, shadows: 0.45, highlights: 0.28 },
+};
+
+/**
+ * Riviera. Tuned to reference/riviera: saturated lake scans.
+ * Turquoise sky and water, golden greens, hot oranges, true blacks, strong contrast.
+ */
+const riviera: Look = {
+  id: 'riviera',
+  name: 'Riviera',
+  blurb: 'Vivid lake film. Turquoise water, golden greens.',
+  soften: 0.0005,
+  exposure: 0.1,
+  wb: [1.0, 1.0, 1.0],
+  contrast: 1.32,
+  pivot: 0.2,
+  knee: 0.55,
+  white: 0.97,
+  black: [0.0012, 0.0012, 0.0014],
+  shadowTint: [0.96, 1.0, 1.05],
+  shadowRange: 0.12,
+  highlightTint: [1.0, 1.0, 1.0],
+  saturation: 0.96,
+  density: 0.3,
+  bands: [
+    B(6, 1.1, 1.0), // red -> orange-red
+    B(-2, 1.1, 1.02), // orange
+    B(-4, 1.0, 0.98), // yellow -> gold
+    B(-4, 0.95, 0.9), // green, dense
+    B(6, 0.72, 1.03), // aqua
+    B(-34, 0.56, 1.12), // blue -> turquoise
+    B(-20, 0.8, 1.0), // purple
+    B(0, 0.95, 1.0), // magenta
+  ],
+  halation: { amount: 0.7, threshold: 0.6, radius: 0.006, tint: [1.0, 0.3, 0.08] },
+  grain: { amount: 0.03, cells: 2600, chroma: 0.4, shadows: 0.6, highlights: 0.25 },
+};
+
+/**
+ * Dune. Tuned to reference/dune: golden-hour interiors and terraces.
+ * Heavy warm balance, brown shadows, matte off-white highlights, quiet greens and blues.
+ */
+const dune: Look = {
+  id: 'dune',
+  name: 'Dune',
+  blurb: 'Golden and earthy. Brown shadows, matte whites.',
+  soften: 0.0004,
+  exposure: 0.1,
+  wb: [1.2, 0.97, 0.72],
+  contrast: 1.2,
+  pivot: 0.2,
+  knee: 0.36,
+  white: 0.76,
+  black: [0.0022, 0.001, 0.0004],
+  shadowTint: [1.14, 0.97, 0.8],
+  shadowRange: 0.2,
+  highlightTint: [0.98, 1.01, 1.08],
+  saturation: 0.9,
+  density: 0.3,
+  bands: [
+    B(8, 0.9, 1.0), // red -> terracotta
+    B(0, 1.05, 1.0), // orange
+    B(-12, 0.85, 0.98), // yellow -> ochre
+    B(-20, 0.55, 0.9), // green -> olive
+    B(-4, 0.36, 1.04), // aqua
+    B(-18, 0.22, 1.1), // blue -> grey-blue
+    B(-10, 0.5, 1.0), // purple
+    B(4, 0.8, 1.0), // magenta
+  ],
+  halation: { amount: 0.25, threshold: 0.5, radius: 0.007, tint: [1.0, 0.42, 0.14] },
+  grain: { amount: 0.02, cells: 2800, chroma: 0.2, shadows: 0.4, highlights: 0.2 },
+};
+
+/**
+ * Coast. Tuned to reference/coast: bright seaside town frames.
+ * Dusty teal sky, ochre and sand, peach-white walls that never hit pure white.
+ */
+const coast: Look = {
+  id: 'coast',
+  name: 'Coast',
+  blurb: 'Sun-bleached seaside. Dusty teal, ochre, peach whites.',
+  soften: 0.00045,
+  exposure: 0.25,
+  wb: [1.03, 1.0, 0.95],
+  contrast: 1.12,
+  pivot: 0.2,
+  knee: 0.34,
+  white: 0.7,
+  black: [0.005, 0.0026, 0.0012],
+  shadowTint: [1.1, 0.98, 0.86],
+  shadowRange: 0.16,
+  highlightTint: [1.075, 0.975, 0.935],
+  saturation: 0.92,
+  density: 0.34,
+  bands: [
+    B(6, 0.95, 1.0), // red
+    B(0, 1.1, 1.0), // orange
+    B(-14, 1.0, 0.98), // yellow -> ochre
+    B(-18, 0.6, 0.92), // green -> olive
+    B(4, 0.52, 1.0), // aqua
+    B(-22, 0.4, 1.04), // blue -> dusty teal
+    B(-14, 0.6, 1.0), // purple
+    B(0, 0.85, 1.0), // magenta
+  ],
+  halation: { amount: 0.3, threshold: 0.5, radius: 0.006, tint: [1.0, 0.36, 0.12] },
+  grain: { amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.3 },
+};
+
+export const LOOKS: Look[] = [alpine, riviera, dune, coast];
+
+export function lookById(id: string): Look {
+  return LOOKS.find((l) => l.id === id) ?? LOOKS[0];
+}

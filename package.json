@@ -1,0 +1,20 @@
+{
+  "name": "iphonephoto",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tune": "node scripts/tune.cjs",
+    "grid": "node scripts/grid.cjs"
+  },
+  "dependencies": {
+    "heic-to": "^1.1.14"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

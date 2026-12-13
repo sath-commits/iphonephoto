@@ -55,3 +55,22 @@ These notes are the tuning target. Where they disagree with the written brief, t
 1. Shadow tint: warm brown-black floor, with the cool cyan cast pushed into the lower midtones instead.
 2. Grain: luma-dominant with a small per-channel component, peaking in midtones and falling off in both the deepest shadows and the highlights.
 3. Highlight clipping: clouds must hold below white, but a blown backlit sky is consistent with the roll and shouldn't be forced grey.
+
+## Update: four reference sets, four looks
+
+The scans now live in one folder per look. Each look in `src/film/looks.ts` is tuned to its own folder.
+
+| Folder | Look | What the scans show |
+|---|---|---|
+| `alpine/` | Alpine | The seven mountain and forest scans described above. |
+| `riviera/` | Riviera | Lake Como scans. True blacks (0), whites 240 to 250, strong contrast, high saturation. Sky and water are bright turquoise (HSV hue ~195, sat ~.45 to .5). Foliage is dense, dark and properly green (hue 106 to 145), not olive. Oranges run hot. Grain is visible, strongest in shadows. |
+| `dune/` | Dune | Golden-hour collages. Heavy warm balance: shadows and mids sit 40 to 75 levels warmer in red than blue, and red leads green by about 2:1, so the cast is orange rather than yellow. Whites are matte and near neutral, capped around 225. Shadows are warm brown, close to black. Greens are olive (hue ~73). Blues are pale and grey (sat ~.2). Little grain. |
+| `coast/` | Coast | Seaside town collages. Whites capped around 205 to 220 with a peach tint (red 11 to 18 above blue). Sky is dusty teal (hue 198 to 203, sat .29 to .36, value ~.66). Shadows are warm brown. Lower contrast than the others, fine grain. |
+| `other/` | none | One night shot (kiosk under a palm). Teal-black sky and orange glow come from the light in the scene, which a grade can't add to a daytime photo, so it has no look. |
+
+Caveats on the collage sets (`dune/`, `coast/`): the tiles are small, so grain and sharpness can't be measured from them, and the white gutters between tiles inflate the highlight numbers a little. Colour and tone targets came from the tiles; grain for those two looks is a scaled-down copy of Alpine's.
+
+### Where the scans disagree with the brief
+
+- Shadows: the brief asks for cool green-cyan shadows. Every set has warm brown-black in the deepest shadows, with the cool cast showing up one step higher, in lower midtones and haze. The looks follow the scans.
+- Halation: not clearly visible in any scan. It is implemented and on by default at a low level, added only as spill past bright edges.
