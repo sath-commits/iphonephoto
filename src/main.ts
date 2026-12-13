@@ -71,21 +71,59 @@ function frame() {
 
 let lastRenderMs = 0;
 let queued = false;
+let exporting = false; // the export borrows the GPU targets; the preview waits
 
-function renderNow(): void {
-  if (!pipeline.hasSource) return;
+// Slider moves must show up in under 100 ms on any phone. A full-quality frame is timed
+// whenever one is drawn. If this GPU needs longer than FRAME_BUDGET_MS for it, the preview
+// drops to a lower resolution while a slider is moving and sharpens again on release.
+const FRAME_BUDGET_MS = 60;
+const DRAFT_TARGET_MS = 25;
+let fullFrameMs = 0;
+let draftScale = 1;
+let dragging = false;
+let settleTimer = 0;
+
+function renderNow(timed = false): void {
+  if (!pipeline.hasSource || exporting) return;
   const t0 = performance.now();
   const f = frame();
-  pipeline.renderPreview(settings(), {
-    x: f.x / state.fullW,
-    y: f.y / state.fullH,
-    w: f.w / state.fullW,
-    h: f.h / state.fullH,
-  });
-  if (debugOn) {
-    pipeline.gl.finish(); // only when measuring; otherwise let the GPU pace itself
+  pipeline.renderPreview(
+    settings(),
+    { x: f.x / state.fullW, y: f.y / state.fullH, w: f.w / state.fullW, h: f.h / state.fullH },
+    draftScale < 1,
+  );
+  if (timed || debugOn) {
+    pipeline.sync(); // waits for the GPU; only done when measuring
     lastRenderMs = performance.now() - t0;
+    if (timed) fullFrameMs = lastRenderMs;
     updateDebugReadout();
+  }
+}
+
+/** A slider moved. Draw fast now, at full quality once the finger lifts. */
+function renderInteractive(): void {
+  if (!dragging) {
+    dragging = true;
+    if (fullFrameMs > FRAME_BUDGET_MS) {
+      draftScale = Math.max(0.35, Math.min(1, Math.sqrt(DRAFT_TARGET_MS / fullFrameMs)));
+      layout();
+    }
+  }
+  clearTimeout(settleTimer);
+  settleTimer = window.setTimeout(settle, 220);
+  render();
+}
+
+function settle(): void {
+  clearTimeout(settleTimer);
+  if (!dragging) return;
+  dragging = false;
+  if (draftScale < 1) {
+    draftScale = 1;
+    layout();
+    renderNow(true); // everything is redrawn at full size, so this is a fair timing
+  } else {
+    renderNow();
   }
 }
 
@@ -110,7 +148,7 @@ function layout(): void {
   const cssW = Math.max(1, Math.floor(f.w * scale));
   const cssH = Math.max(1, Math.floor(f.h * scale));
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-  const cap = Math.min(1, PREVIEW_MAX_EDGE / (Math.max(cssW, cssH) * dpr));
+  const cap = Math.min(1, PREVIEW_MAX_EDGE / (Math.max(cssW, cssH) * dpr)) * draftScale;
   canvas.style.width = cssW + 'px';
   canvas.style.height = cssH + 'px';
   const w = Math.max(1, Math.round(cssW * dpr * cap));
@@ -141,7 +179,7 @@ async function load(file: Blob & { name?: string }): Promise<void> {
     exportBtn.disabled = false;
     updateMeta();
     layout();
-    renderNow();
+    renderNow(true); // a full frame from scratch: this is the timing the draft mode goes by
   } catch (err) {
     showError(err instanceof Error ? err.message : 'Could not open that photo.');
   } finally {
@@ -159,6 +197,9 @@ function updateMeta(): void {
 
 async function runExport(opts: ExportOptions & { maxEdge?: number } = {}): Promise<ExportResult> {
   if (!state.file) throw new Error('No photo loaded.');
+  // Freeze the settings now, so moving a slider mid-export can't change later tiles.
+  const frozen: RenderSettings = { look: state.look, adjust: { ...state.adjust }, stages: { ...state.stages }, showOriginal: false };
+  const crop32 = state.crop32;
   const decoded = await decodeFile(state.file);
   let full = decoded.bitmap;
   if (opts.maxEdge) {
@@ -166,10 +207,12 @@ async function runExport(opts: ExportOptions & { maxEdge?: number } = {}): Promi
     if (small !== full) full.close();
     full = small;
   }
+  exporting = true;
   try {
-    const rect = cropRect(full.width, full.height, state.crop32);
-    return await exportJpeg(pipeline, full, rect, { ...settings(), showOriginal: false }, opts);
+    const rect = cropRect(full.width, full.height, crop32);
+    return await exportJpeg(pipeline, full, rect, frozen, opts);
   } finally {
+    exporting = false;
     full.close();
     renderNow(); // export reused the render targets; put the preview back
   }
@@ -235,6 +278,7 @@ const SLIDERS: SliderDef[] = [
   { key: 'strength', label: 'Strength', min: 0, max: 100, step: 1, to: (v) => v / 100, from: (v) => v * 100, format: (v) => `${v}` },
   { key: 'exposure', label: 'Exposure', min: -150, max: 150, step: 5, to: (v) => v / 100, from: (v) => v * 100, format: (v) => signed(v / 100, 2) },
   { key: 'warmth', label: 'Warmth', min: -100, max: 100, step: 1, to: (v) => v / 100, from: (v) => v * 100, format: (v) => signed(v) },
+  { key: 'shadows', label: 'Shadows', min: -100, max: 100, step: 1, to: (v) => v / 100, from: (v) => v * 100, format: (v) => (v === 0 ? 'film' : `${v > 0 ? 'cool' : 'warm'} ${Math.abs(v)}`) },
   { key: 'grain', label: 'Grain', min: 0, max: 200, step: 1, to: (v) => v / 100, from: (v) => v * 100, format: (v) => `${v}` },
   { key: 'halation', label: 'Halation', min: 0, max: 200, step: 1, to: (v) => v / 100, from: (v) => v * 100, format: (v) => `${v}` },
 ];
@@ -264,8 +308,9 @@ function buildSliders(): void {
     input.addEventListener('input', () => {
       state.adjust[def.key] = def.to(Number(input.value));
       syncSlider(def.key);
-      render();
+      renderInteractive();
     });
+    input.addEventListener('change', settle);
     // Double-tap the label to put one slider back.
     label.addEventListener('dblclick', () => {
       state.adjust[def.key] = DEFAULT_ADJUST[def.key];
@@ -419,7 +464,7 @@ function buildDebug(): void {
 
 function updateDebugReadout(): void {
   if (readout) {
-    readout.textContent = `${canvas.width}×${canvas.height} · ${lastRenderMs.toFixed(1)} ms · ${
+    readout.textContent = `${canvas.width}×${canvas.height} · ${lastRenderMs.toFixed(1)} ms (full frame ${fullFrameMs.toFixed(0)} ms) · ${
       pipeline.floatTargets ? 'float16' : '8-bit fallback'
     } · maxTex ${pipeline.maxTextureSize}`;
   }
@@ -460,6 +505,9 @@ const hook = {
   export: runExport,
   get lastRenderMs() {
     return lastRenderMs;
+  },
+  get fullFrameMs() {
+    return fullFrameMs;
   },
 };
 declare global {

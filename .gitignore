@@ -2,7 +2,17 @@ node_modules/
 dist/
 out/
 
-# Photos stay local until the owner decides whether they belong in this public repo.
-reference/**/*.jpg
+# No photos in this repo. It is public, and the reference scans and sample
+# photos are personal. Keep them on your own machine in these folders.
+reference/**/*
+!reference/**/
+!reference/NOTES.md
 samples/*
+!samples/.gitkeep
 test-inputs/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.heif
+*.dng

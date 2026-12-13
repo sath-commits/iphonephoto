@@ -12,6 +12,8 @@ export interface Stages {
 
 export const ALL_STAGES: Stages = { soften: true, tone: true, color: true, halation: true, grain: true };
 
+type Vec3 = [number, number, number];
+
 /** User-facing controls. All are relative to the look's defaults. */
 export interface Adjust {
   strength: number; // 0..1
@@ -19,9 +21,10 @@ export interface Adjust {
   warmth: number; // -1..1
   grain: number; // multiplier, 1 = look default
   halation: number; // multiplier, 1 = look default
+  shadows: number; // -1 warmer .. 0 as the scans .. +1 cool green-cyan
 }
 
-export const DEFAULT_ADJUST: Adjust = { strength: 1, exposure: 0, warmth: 0, grain: 1, halation: 1 };
+export const DEFAULT_ADJUST: Adjust = { strength: 1, exposure: 0, warmth: 0, grain: 1, halation: 1, shadows: 0 };
 
 export interface RenderSettings {
   look: Look;
@@ -50,7 +53,7 @@ interface Program {
   uniforms: Map<string, WebGLUniformLocation | null>;
 }
 
-const HAL_LONG_EDGE = 768;
+const HAL_LONG_EDGE = 384;
 
 export class FilmPipeline {
   readonly gl: WebGL2RenderingContext;
@@ -61,6 +64,19 @@ export class FilmPipeline {
   private targets = new Map<string, Target>();
   private previewTex: WebGLTexture | null = null;
   private tileTex: WebGLTexture | null = null;
+
+  // The preview keeps the result of each stage group and redoes only what a change touches:
+  // Strength, Grain and Halation redraw the last pass alone; Exposure, Warmth and Shadows
+  // redo tone and colour but reuse the softened source.
+  private sourceId = 0;
+  private softKey = '';
+  private devKey = '';
+  private halKey = '';
+
+  /** When set, every pass is timed (forces the GPU to finish each one). Read `passTimes` after a render. */
+  profile = false;
+  passTimes: { pass: string; ms: number }[] = [];
+  private passStart = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', {
@@ -110,6 +126,7 @@ export class FilmPipeline {
     const gl = this.gl;
     if (this.previewTex) gl.deleteTexture(this.previewTex);
     this.previewTex = this.uploadSrgb(image, true);
+    this.sourceId++;
   }
 
   /**
@@ -120,6 +137,7 @@ export class FilmPipeline {
     const gl = this.gl;
     if (this.previewTex) gl.deleteTexture(this.previewTex);
     this.previewTex = this.uploadLinear(data, width, height);
+    this.sourceId++;
   }
 
   get hasSource(): boolean {
@@ -160,14 +178,50 @@ export class FilmPipeline {
   // ---------------------------------------------------------------- rendering
 
   /** Draw the whole frame (the crop region of the preview source) to the canvas. */
-  renderPreview(s: RenderSettings, crop: UvRect): void {
+  renderPreview(s: RenderSettings, crop: UvRect, draft = false): void {
     if (!this.previewTex) return;
     const w = this.canvas.width;
     const h = this.canvas.height;
     const rect: [number, number, number, number] = [crop.x, crop.y, crop.w, crop.h];
-    this.buildHalation(s, crop, w / h);
-    this.develop(s, this.previewTex, rect, w, h, Math.max(w, h));
+    if (this.profile) {
+      this.passTimes = [];
+      this.gl.finish();
+      this.passStart = performance.now();
+    }
+    const { look, adjust, stages } = s;
+    const frame = `${this.sourceId}|${rect.join(',')}|${w}x${h}`;
+    const softKey = `${frame}|${stages.soften ? look.soften : 0}`;
+    const grade = JSON.stringify([look, adjust.exposure, adjust.warmth, adjust.shadows, stages.tone, stages.color]);
+    const devKey = `${softKey}|${grade}`;
+    const halOn = stages.halation && look.halation.amount * adjust.halation > 0 && !s.showOriginal;
+    // The halation map depends on the crop, not on the canvas size, so a resize keeps it.
+    const halKey = `${this.sourceId}|${rect.join(',')}|${grade}`;
+
+    // A draft frame (mid-drag on a slow GPU) keeps the previous glow; it is rebuilt on release.
+    if (halOn && halKey !== this.halKey && !(draft && this.halKey !== '')) {
+      this.buildHalation(s, crop, w / h);
+      this.halKey = halKey;
+    } else if (!this.targets.has('halA')) {
+      this.target('halA', 4, 4, true); // finish() binds it even when halation is off
+    }
+    if (devKey !== this.devKey) {
+      this.develop(s, this.previewTex, rect, w, h, Math.max(w, h), softKey === this.softKey);
+      this.softKey = softKey;
+      this.devKey = devKey;
+    }
     this.finish(s, this.previewTex, rect, w, h, [0, 0, 1, 1], w, h, null);
+  }
+
+  /** Block until the GPU has finished drawing the preview. Used to time a frame. */
+  sync(): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  /** Forget cached preview stages (after the source changes or export borrows the render targets). */
+  private invalidate(): void {
+    this.softKey = this.devKey = this.halKey = '';
   }
 
   /**
@@ -175,6 +229,7 @@ export class FilmPipeline {
    * from the preview source. Call once before rendering tiles.
    */
   beginExport(s: RenderSettings, crop: UvRect, frameAspect: number): void {
+    this.invalidate();
     this.buildHalation(s, crop, frameAspect);
   }
 
@@ -202,6 +257,7 @@ export class FilmPipeline {
   ): void {
     const gl = this.gl;
     if (this.tileTex) gl.deleteTexture(this.tileTex);
+    this.invalidate(); // tiles reuse the preview's render targets
     this.tileTex = this.uploadSrgb(tile, false);
     const full: [number, number, number, number] = [0, 0, 1, 1];
     const frameLong = Math.max(frameW, frameH);
@@ -245,30 +301,33 @@ export class FilmPipeline {
     w: number,
     h: number,
     frameLong: number,
+    reuseSoftened = false,
   ): void {
     const gl = this.gl;
     const a = this.target('a', w, h, true);
     const b = this.target('b', w, h, true);
 
-    // 1. ingest to linear float
-    this.use('ingest', a);
-    this.bind(0, src);
-    this.u1i('ingest', 'u_tex', 0);
-    this.u4('ingest', 'u_uvRect', srcRect);
-    this.draw();
+    if (!reuseSoftened) {
+      // 1. ingest to linear float
+      this.use('ingest', a);
+      this.bind(0, src);
+      this.u1i('ingest', 'u_tex', 0);
+      this.u4('ingest', 'u_uvRect', srcRect);
+      this.draw('ingest');
 
-    // 2. de-digitize: a light blur sized to the frame, not to the pixel grid
-    const sigma = s.look.soften * frameLong;
-    if (s.stages.soften && sigma > 0.3) {
-      this.blur(a, b, sigma, 0, -1);
-      this.blur(b, a, 0, sigma, -1);
+      // 2. de-digitize: a light blur sized to the frame, not to the pixel grid
+      const sigma = s.look.soften * frameLong;
+      if (s.stages.soften && sigma > 0.3) {
+        this.blur(a, b, sigma, 0, -1);
+        this.blur(b, a, 0, sigma, -1);
+      }
     }
 
     // 3 + 4. tone and colour
     this.use('develop', b);
     this.bind(0, a.tex);
     this.developUniforms(s, [0, 0, 1, 1], true);
-    this.draw();
+    this.draw('develop');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -333,7 +392,7 @@ export class FilmPipeline {
     this.use('develop', a);
     this.bind(0, this.previewTex!);
     this.developUniforms(s, [crop.x, crop.y, crop.w, crop.h], false);
-    this.draw();
+    this.draw('halation develop');
     const sigma = Math.max(0.5, s.look.halation.radius * HAL_LONG_EDGE);
     this.blur(a, b, sigma, 0, s.look.halation.threshold);
     this.blur(b, a, 0, sigma, -1);
@@ -350,7 +409,7 @@ export class FilmPipeline {
     this.u1f('blur', 'u_sigma', Math.max(sx, sy));
     this.u1f('blur', 'u_threshold', threshold);
     this.u1f('blur', 'u_knee', 0.35);
-    this.draw();
+    this.draw(`blur ${to.w}x${to.h}`);
   }
 
   private developUniforms(s: RenderSettings, rect: [number, number, number, number], encoded: boolean): void {
@@ -369,8 +428,21 @@ export class FilmPipeline {
     this.u1f(p, 'u_pivot', look.pivot);
     this.u1f(p, 'u_knee', look.knee);
     this.u1f(p, 'u_white', look.white);
-    this.u3(p, 'u_black', look.black);
-    this.u3(p, 'u_shadowTint', look.shadowTint);
+    // Shadows: 0 keeps the look's own floor (warm brown-black in every reference set).
+    // Positive values swing the floor and the low-mid tint to green-cyan, negative values warmer.
+    const t = Math.min(1, Math.abs(adjust.shadows));
+    const cool = adjust.shadows >= 0;
+    const luma = (c: Vec3) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    const atLuma = (c: Vec3, y: number): Vec3 => {
+      const k = y / luma(c);
+      return [c[0] * k, c[1] * k, c[2] * k];
+    };
+    const mix3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    // A cool floor needs a little level to read as a colour, so it never sits below 0.005.
+    const floorTarget = cool ? atLuma([0.55, 1.0, 1.12], Math.max(luma(look.black), 0.005)) : atLuma([1.5, 0.92, 0.6], luma(look.black));
+    const tintTarget: Vec3 = cool ? [0.88, 1.03, 1.08] : [1.12, 0.98, 0.84];
+    this.u3(p, 'u_black', mix3(look.black, floorTarget));
+    this.u3(p, 'u_shadowTint', mix3(look.shadowTint, tintTarget));
     this.u1f(p, 'u_shadowRange', look.shadowRange);
     this.u3(p, 'u_highTint', look.highlightTint);
     this.u1f(p, 'u_sat', look.saturation);
@@ -451,8 +523,19 @@ export class FilmPipeline {
     this.gl.bindTexture(this.gl.TEXTURE_2D, tex);
   }
 
-  private draw(): void {
+  private draw(pass = 'final'): void {
     this.gl.drawArrays(this.gl.TRIANGLES, 0, 3);
+    if (this.profile) {
+      // finish() returns early in Chrome; a one-pixel readback really waits for the pass.
+      const gl = this.gl;
+      const type = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) as number;
+      const format = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) as number;
+      const px = type === gl.UNSIGNED_BYTE ? new Uint8Array(4) : type === gl.FLOAT ? new Float32Array(4) : new Uint16Array(4);
+      gl.readPixels(0, 0, 1, 1, format, type, px);
+      const now = performance.now();
+      this.passTimes.push({ pass, ms: now - this.passStart });
+      this.passStart = now;
+    }
   }
 
   private loc(p: keyof FilmPipeline['programs'], name: string): WebGLUniformLocation | null {
