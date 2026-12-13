@@ -38,8 +38,11 @@ final class FilmEngine {
     }
 
     /// The film version of `source`. Nothing is rendered until the result is drawn or written.
-    /// - Parameter seed: Changes the grain pattern. Use a different value per video frame.
-    func develop(_ source: CIImage, look: Look, adjust: Adjust = Adjust(), seed: UInt32 = 17) -> CIImage {
+    /// - Parameters:
+    ///   - seed: Changes the grain pattern. Use a different value per video frame.
+    ///   - draft: Skips the softening blur. For the live viewfinder, where frames are
+    ///     small enough that it wouldn't show and every pass costs frame rate.
+    func develop(_ source: CIImage, look: Look, adjust: Adjust = Adjust(), seed: UInt32 = 17, draft: Bool = false) -> CIImage {
         let placed = source.extent
         guard !placed.isInfinite, placed.width >= 1, placed.height >= 1 else { return source }
 
@@ -52,7 +55,7 @@ final class FilmEngine {
         // Stage 2: take the edge off phone sharpening.
         var soft = src
         let softSigma = look.soften * frameLong
-        if softSigma > 0.3 {
+        if softSigma > 0.3, !draft {
             soft = src.clampedToExtent().applyingGaussianBlur(sigma: Double(softSigma)).cropped(to: extent)
         }
 

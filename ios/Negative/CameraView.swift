@@ -2,29 +2,49 @@ import AVFoundation
 import AVKit
 import SwiftUI
 
-/// The camera screen: viewfinder, lenses, shutter, the loaded film, and the way into the lab.
+/// The camera screen. Four things to touch: the shutter, the film names, the
+/// lenses, and the flip button. Drag on the picture for brighter or darker.
 struct CameraView: View {
     @EnvironmentObject private var lab: Lab
     @StateObject private var camera = Camera()
     @Environment(\.scenePhase) private var scenePhase
     @State private var showLab = false
-    @State private var showFilms = false
     @State private var blink = false
-    @State private var biasAtDragStart: Float?
+    @State private var drag: DragKind?
+    @State private var biasAtDragStart: Float = 0
+    @State private var focusMark: CGPoint?
+    @State private var focusID = 0
+    @State private var caption: Look?
+    @State private var captionID = 0
+
+    private enum DragKind {
+        case exposure, film
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
             viewfinder
-            lensRow
+                .padding(.top, 6)
+            FilmStrip()
+                .padding(.top, 6)
             Spacer(minLength: 0)
             bottomBar
+            Spacer(minLength: 0)
         }
         .background(Theme.bg.ignoresSafeArea())
-        .onAppear { camera.start() }
+        .onAppear {
+            camera.onSaved = { id, look in lab.record(id, look: look) }
+            camera.load(lab.look)
+            camera.start()
+        }
         .onDisappear { camera.stop() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, !showLab { camera.start() } else if phase == .background { camera.stop() }
+        }
+        .onChange(of: lab.lookID) { _, _ in
+            camera.load(lab.look)
+            UISelectionFeedbackGenerator().selectionChanged()
+            announce(lab.look)
         }
         .onChange(of: camera.shutterCount) { _, _ in
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -39,34 +59,9 @@ struct CameraView: View {
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }
-        .sheet(isPresented: $showFilms) {
-            FilmSheet()
-                .environmentObject(lab)
-                .presentationDetents([.height(380)])
-                .presentationBackground(Theme.panel)
-                .preferredColorScheme(.dark)
-        }
     }
 
-    // MARK: Pieces
-
-    private var topBar: some View {
-        HStack {
-            Text("Negative")
-                .font(Theme.display(20).italic())
-                .foregroundStyle(Theme.text)
-            Spacer()
-            if camera.bias != 0 {
-                Text(String(format: "%+.1f", camera.bias))
-                    .font(.footnote.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-                    .onTapGesture { camera.setBias(0) }
-                    .accessibilityLabel("Exposure \(String(format: "%+.1f", camera.bias)) stops. Tap to reset.")
-            }
-        }
-        .padding(.horizontal, 18)
-        .frame(height: 44)
-    }
+    // MARK: Viewfinder
 
     private var viewfinder: some View {
         GeometryReader { geo in
@@ -74,45 +69,101 @@ struct CameraView: View {
                 Theme.panel
                 switch camera.state {
                 case .ready, .starting:
-                    Viewfinder(session: camera.session, onShutterButton: shoot)
+                    FeedView(camera: camera, onShutterButton: shoot)
                 case .denied:
                     notice("Negative can't use the camera.", "Turn on Camera for Negative in Settings.")
                 case .unavailable:
                     notice("No camera here.", "You can still develop photos from your library.")
                 }
                 Color.black.opacity(blink ? 0.85 : 0)
-                if let problem = camera.problem {
-                    Text(problem)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.text)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Theme.bg.opacity(0.8), in: Capsule())
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, 14)
-                        .onTapGesture { camera.clearProblem() }
+
+                if let focusMark {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Theme.accent, lineWidth: 1.5)
+                        .frame(width: 74, height: 74)
+                        .position(focusMark)
+                        .transition(.opacity.combined(with: .scale(scale: 1.25)))
+                        .allowsHitTesting(false)
                 }
-            }
-            .contentShape(Rectangle())
-            // Drag up or down for brighter or darker. Tap to focus there.
-            .gesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        let start = biasAtDragStart ?? camera.bias
-                        biasAtDragStart = start
-                        camera.setBias(start - Float(value.translation.height / geo.size.height) * 4)
+
+                if let caption {
+                    VStack(spacing: 4) {
+                        Text(caption.name)
+                            .font(Theme.display(34))
+                        Text(caption.blurb)
+                            .font(.footnote.weight(.medium))
                     }
-                    .onEnded { _ in biasAtDragStart = nil }
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.55), radius: 10, y: 1)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 30)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+                }
+
+                VStack {
+                    if camera.bias != 0 || drag == .exposure {
+                        Button {
+                            camera.setBias(0)
+                        } label: {
+                            Label(String(format: "%+.1f", camera.bias), systemImage: "sun.max.fill")
+                                .font(.footnote.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(Theme.bg.opacity(0.7), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Exposure \(String(format: "%+.1f", camera.bias)) stops. Tap to reset.")
+                        .transition(.opacity)
+                    }
+                    Spacer()
+                    if let problem = camera.problem {
+                        Text(problem)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(Theme.text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Theme.bg.opacity(0.8), in: Capsule())
+                            .onTapGesture { camera.clearProblem() }
+                    }
+                    lensRow
+                }
+                .padding(.vertical, 12)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+            // Up or down: brighter or darker. Sideways: the next film. Tap: focus there.
+            .gesture(
+                DragGesture(minimumDistance: 14)
+                    .onChanged { value in
+                        if drag == nil {
+                            let sideways = abs(value.translation.width) > abs(value.translation.height)
+                            drag = sideways ? .film : .exposure
+                            biasAtDragStart = camera.bias
+                        }
+                        if drag == .exposure {
+                            camera.setBias(biasAtDragStart - Float(value.translation.height / geo.size.height) * 4)
+                        }
+                    }
+                    .onEnded { value in
+                        if drag == .film, abs(value.translation.width) > 50 {
+                            step(value.translation.width < 0 ? 1 : -1)
+                        }
+                        withAnimation(.easeOut(duration: 0.2)) { drag = nil }
+                    }
             )
             .simultaneousGesture(
                 SpatialTapGesture().onEnded { tap in
                     // The sensor is landscape; the screen is portrait.
                     camera.focus(at: CGPoint(x: tap.location.y / geo.size.height, y: 1 - tap.location.x / geo.size.width))
+                    mark(tap.location)
                 }
             )
+            .animation(.easeOut(duration: 0.2), value: camera.bias != 0)
         }
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
-        .clipped()
+        .padding(.horizontal, 6)
     }
 
     private func notice(_ title: String, _ detail: String) -> some View {
@@ -125,24 +176,28 @@ struct CameraView: View {
     }
 
     private var lensRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             ForEach(camera.lenses) { lens in
                 let on = camera.lens == lens
                 Button {
                     camera.choose(lens)
+                    UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     Text(on ? lens.label + "×" : lens.label)
-                        .font(.footnote.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(on ? Theme.accent : Theme.text)
-                        .frame(width: 44, height: 44)
-                        .background(Theme.raise.opacity(on ? 1 : 0.6), in: Circle())
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(on ? Theme.accent : .white)
+                        .frame(width: on ? 42 : 36, height: on ? 42 : 36)
+                        .background(Theme.bg.opacity(on ? 0.78 : 0.5), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(lens.label) times lens")
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .frame(height: 64)
+        .animation(.easeOut(duration: 0.15), value: camera.lens)
     }
+
+    // MARK: Bottom bar
 
     private var bottomBar: some View {
         HStack {
@@ -151,28 +206,30 @@ struct CameraView: View {
                 showLab = true
             } label: {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raise)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.raise)
                     if let shot = camera.lastShot {
                         Image(uiImage: shot).resizable().scaledToFill()
                     } else {
-                        Image(systemName: "photo.on.rectangle").foregroundStyle(Theme.muted)
+                        Image(systemName: "square.grid.2x2").font(.title3).foregroundStyle(Theme.muted)
                     }
                     if camera.pending > 0 {
+                        Theme.bg.opacity(0.45)
                         ProgressView().tint(Theme.text)
                     }
                 }
-                .frame(width: 54, height: 54)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("openLab")
-            .accessibilityLabel("Open the lab")
+            .accessibilityLabel("Your photos")
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(action: shoot) {
                 ZStack {
-                    Circle().stroke(Theme.text, lineWidth: 3).frame(width: 78, height: 78)
-                    Circle().fill(Theme.text).frame(width: 64, height: 64)
+                    Circle().stroke(Theme.text, lineWidth: 3).frame(width: 80, height: 80)
+                    Circle().fill(Theme.text).frame(width: 66, height: 66)
                 }
             }
             .buttonStyle(ShutterStyle())
@@ -181,30 +238,92 @@ struct CameraView: View {
             .accessibilityLabel("Take photo")
 
             Button {
-                showFilms = true
+                camera.flip()
             } label: {
-                VStack(spacing: 2) {
-                    Text("FILM")
-                        .font(.caption2.weight(.semibold))
-                        .kerning(0.8)
-                        .foregroundStyle(Theme.muted)
-                    Text(lab.look.name)
-                        .font(Theme.display(17))
-                        .foregroundStyle(Theme.accent)
-                }
-                .frame(minWidth: 54, minHeight: 54)
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 56, height: 56)
+                    .background(Theme.raise, in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("filmButton")
-            .accessibilityLabel("Film: \(lab.look.name). Change film.")
+            .disabled(camera.state != .ready)
+            .accessibilityIdentifier("flip")
+            .accessibilityLabel(camera.facingFront ? "Switch to back camera" : "Switch to selfie camera")
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, 26)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 30)
     }
+
+    // MARK: Actions
 
     private func shoot() {
         camera.shoot(recipe: Recipe(look: lab.lookID))
+    }
+
+    /// Loads the next or previous film.
+    private func step(_ by: Int) {
+        let all = Look.all
+        guard let index = all.firstIndex(where: { $0.id == lab.lookID }) else { return }
+        lab.lookID = all[(index + by + all.count) % all.count].id
+    }
+
+    /// Shows the film's name over the picture for a moment.
+    private func announce(_ look: Look) {
+        captionID += 1
+        let id = captionID
+        withAnimation(.easeOut(duration: 0.15)) { caption = look }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            guard id == captionID else { return }
+            withAnimation(.easeIn(duration: 0.4)) { caption = nil }
+        }
+    }
+
+    private func mark(_ point: CGPoint) {
+        focusID += 1
+        let id = focusID
+        withAnimation(.easeOut(duration: 0.18)) { focusMark = point }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            guard id == focusID else { return }
+            withAnimation(.easeIn(duration: 0.3)) { focusMark = nil }
+        }
+    }
+}
+
+/// The four films by name. The loaded one is lit. Used on the camera and in the photo viewer.
+struct FilmStrip: View {
+    @EnvironmentObject private var lab: Lab
+    /// The film to show as chosen. Defaults to the loaded film.
+    var chosen: String?
+    /// What a tap does. Defaults to loading that film.
+    var onChoose: ((Look) -> Void)?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Look.all) { look in
+                let on = (chosen ?? lab.lookID) == look.id
+                Button {
+                    if let onChoose { onChoose(look) } else { lab.lookID = look.id }
+                } label: {
+                    VStack(spacing: 5) {
+                        Text(look.name)
+                            .font(.system(size: 17, weight: .semibold, design: .serif))
+                            .foregroundStyle(on ? Theme.accent : Theme.muted)
+                        Circle()
+                            .fill(on ? Theme.accent : .clear)
+                            .frame(width: 4, height: 4)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("film-\(look.id)")
+                .accessibilityLabel("\(look.name). \(look.blurb)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 8)
+        .animation(.easeOut(duration: 0.15), value: chosen ?? lab.lookID)
     }
 }
 
@@ -216,61 +335,22 @@ private struct ShutterStyle: ButtonStyle {
     }
 }
 
-/// The films, with what each is for. Tap one to load it.
-private struct FilmSheet: View {
-    @EnvironmentObject private var lab: Lab
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Load a film")
-                .font(Theme.display(22))
-                .foregroundStyle(Theme.text)
-                .padding(.bottom, 8)
-            ForEach(Look.all) { look in
-                let loaded = lab.lookID == look.id
-                Button {
-                    lab.lookID = look.id
-                    dismiss()
-                } label: {
-                    HStack(spacing: 12) {
-                        Circle()
-                            .fill(loaded ? Theme.accent : .clear)
-                            .overlay(Circle().stroke(loaded ? Theme.accent : Theme.line, lineWidth: 2))
-                            .frame(width: 14, height: 14)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(look.name)
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(Theme.text)
-                            Text(look.blurb)
-                                .font(.footnote)
-                                .foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                    }
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("load-\(look.id)")
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 22)
-        .padding(.top, 26)
-    }
-}
-
-/// The live camera picture. Also turns the volume buttons and the Camera Control
-/// button into the shutter while the app is open.
-private struct Viewfinder: UIViewRepresentable {
-    let session: AVCaptureSession
+/// Hosts the viewfinder picture. Also turns the volume buttons and the Camera
+/// Control button into the shutter while the app is open.
+private struct FeedView: UIViewRepresentable {
+    let camera: Camera
     let onShutterButton: () -> Void
 
-    func makeUIView(context: Context) -> PreviewView {
-        let view = PreviewView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspectFill
+    func makeUIView(context: Context) -> Host {
+        let view = Host()
+        view.backgroundColor = .clear
+        // The plain camera picture sits underneath. If the film picture ever
+        // fails to draw, there is still a viewfinder.
+        view.plain.session = camera.session
+        view.plain.videoGravity = .resizeAspectFill
+        view.layer.addSublayer(view.plain)
+        view.film = camera.feed.layer
+        view.layer.addSublayer(camera.feed.layer)
         if #available(iOS 17.2, *) {
             let press = onShutterButton
             view.addInteraction(AVCaptureEventInteraction { event in
@@ -280,14 +360,19 @@ private struct Viewfinder: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: PreviewView, context: Context) {}
+    func updateUIView(_ view: Host, context: Context) {}
 
-    final class PreviewView: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    final class Host: UIView {
+        let plain = AVCaptureVideoPreviewLayer()
+        var film: CALayer?
 
-        var previewLayer: AVCaptureVideoPreviewLayer {
-            // The layer class is set just above, so this cast always holds.
-            layer as! AVCaptureVideoPreviewLayer
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            plain.frame = bounds
+            film?.frame = bounds
+            CATransaction.commit()
         }
     }
 }

@@ -171,6 +171,9 @@ final class Lab: NSObject, ObservableObject {
         return fresh.contains(id) && !skipped.contains(id)
     }
 
+    /// Every photo on the contact sheet, newest first.
+    var photos: [PHAsset] { order }
+
     var selected: [PHAsset] { order.filter(isSelected) }
     var selectedCount: Int { order.reduce(0) { $0 + (isSelected($1) ? 1 : 0) } }
 
@@ -217,16 +220,33 @@ final class Lab: NSObject, ObservableObject {
         guard !batch.isEmpty else { return }
         let recipe = Recipe(look: lookID)
         job = Task {
-            await run(batch, recipe: recipe)
+            await run(batch, recipe: recipe, isBatch: true)
             job = nil
         }
+    }
+
+    /// Develops one photo right away, in any film. Used by the photo viewer.
+    func develop(_ asset: PHAsset, in look: Look) {
+        guard job == nil else { return }
+        job = Task {
+            await run([asset], recipe: Recipe(look: look.id), isBatch: false)
+            job = nil
+        }
+    }
+
+    /// Notes a photo the camera just saved, so the lab knows it is already developed.
+    func record(_ id: String, look: String) {
+        ledger[id] = look
+        defaults.set(ledger, forKey: Keys.ledger)
     }
 
     func stop() {
         job?.cancel()
     }
 
-    private func run(_ batch: [PHAsset], recipe: Recipe) async {
+    /// - Parameter isBatch: True for the Develop button. A batch moves the
+    ///   "since last time" line; a single photo from the viewer doesn't.
+    private func run(_ batch: [PHAsset], recipe: Recipe, isBatch: Bool) async {
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
 
@@ -273,9 +293,16 @@ final class Lab: NSObject, ObservableObject {
             for id in saved { ledger[id] = recipe.look }
             defaults.set(ledger, forKey: Keys.ledger)
             lastBatch = saved
-            rememberNow()
-            skipped = []
-            included = []
+            if isBatch {
+                rememberNow()
+                skipped = []
+                included = []
+            } else {
+                for id in saved {
+                    skipped.remove(id)
+                    included.remove(id)
+                }
+            }
             reload()
         }
 

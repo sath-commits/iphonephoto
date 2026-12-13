@@ -1,19 +1,25 @@
 import Photos
 import SwiftUI
 
-/// The whole app: a contact sheet of recent photos, the films, and one button.
+/// The lab: a contact sheet of recent photos. New ones are ticked and shown in
+/// the loaded film; one button develops them all in place.
 struct LabView: View {
     @EnvironmentObject private var lab: Lab
     /// Set when the lab is shown over the camera. Gives the masthead a way back.
     var onClose: (() -> Void)?
+    @State private var viewing: Viewing?
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
+
+    private struct Viewing: Identifiable {
+        let id: String
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Masthead(onClose: onClose)
                 if lab.days.isEmpty {
-                    Text("No photos here yet. Take some with your camera, then come back.")
+                    Text("No photos here yet. Take a few, then come back.")
                         .font(.callout)
                         .foregroundStyle(Theme.muted)
                         .padding(.horizontal, 16)
@@ -23,7 +29,9 @@ struct LabView: View {
                     DayHeader(day: day)
                     LazyVGrid(columns: columns, spacing: 2) {
                         ForEach(day.assets, id: \.localIdentifier) { asset in
-                            FrameCell(asset: asset)
+                            FrameCell(asset: asset) {
+                                viewing = Viewing(id: asset.localIdentifier)
+                            }
                         }
                     }
                 }
@@ -38,6 +46,12 @@ struct LabView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { Dock() }
         .background(Theme.bg.ignoresSafeArea())
+        .fullScreenCover(item: $viewing) { item in
+            PhotoViewer(start: item.id)
+                .environmentObject(lab)
+                .preferredColorScheme(.dark)
+                .tint(Theme.accent)
+        }
     }
 }
 
@@ -48,7 +62,7 @@ private struct Masthead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(onClose == nil ? "Negative" : "The lab")
+                Text(onClose == nil ? "Negative" : "Your photos")
                     .font(Theme.display(30).italic())
                     .foregroundStyle(Theme.text)
                 Spacer()
@@ -70,8 +84,8 @@ private struct Masthead: View {
 
     private var summary: String {
         let count = lab.selectedCount
-        if count == 0 { return "Nothing new since last time. Tap any photo to develop it." }
-        return "\(count) \(count == 1 ? "photo" : "photos") ready for \(lab.look.name). Tap one to leave it out."
+        if count == 0 { return "Nothing new to develop. Tick any photo to pick it." }
+        return "\(count) \(count == 1 ? "photo" : "photos") ticked for \(lab.look.name)."
     }
 }
 
@@ -91,7 +105,7 @@ private struct DayHeader: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.muted)
             Spacer()
-            Button(anySelected ? "Skip all" : "Select all") {
+            Button(anySelected ? "Untick all" : "Tick all") {
                 lab.set(day, selected: !anySelected)
             }
             .font(.footnote.weight(.medium))
@@ -103,21 +117,27 @@ private struct DayHeader: View {
     }
 
     private var title: String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(day.id) { return "Today" }
-        if calendar.isDateInYesterday(day.id) { return "Yesterday" }
-        let sameYear = calendar.isDate(day.id, equalTo: Date(), toGranularity: .year)
-        return day.id.formatted(sameYear
-            ? .dateTime.weekday(.abbreviated).day().month(.abbreviated)
-            : .dateTime.day().month(.abbreviated).year())
+        dayTitle(day.id)
     }
 }
 
-/// One frame on the contact sheet. Selected frames show in the loaded film,
-/// the rest show as they are in the library, dimmed.
+/// "Today", "Yesterday", or a short date.
+private func dayTitle(_ date: Date) -> String {
+    let calendar = Calendar.current
+    if calendar.isDateInToday(date) { return "Today" }
+    if calendar.isDateInYesterday(date) { return "Yesterday" }
+    let sameYear = calendar.isDate(date, equalTo: Date(), toGranularity: .year)
+    return date.formatted(sameYear
+        ? .dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        : .dateTime.day().month(.abbreviated).year())
+}
+
+/// One frame on the contact sheet. Tap to look at it; tap its circle to tick it.
+/// Ticked frames show in the loaded film, the rest as they are in the library.
 private struct FrameCell: View {
     @EnvironmentObject private var lab: Lab
     let asset: PHAsset
+    let open: () -> Void
     @State private var image: UIImage?
 
     var body: some View {
@@ -133,16 +153,8 @@ private struct FrameCell: View {
                 }
             }
             .clipped()
-            .opacity(selected || developed != nil ? 1 : 0.42)
-            .overlay(alignment: .topTrailing) {
-                if selected {
-                    Circle()
-                        .fill(Theme.accent)
-                        .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(Theme.bg.opacity(0.7), lineWidth: 2))
-                        .padding(7)
-                }
-            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: open)
             .overlay(alignment: .bottomLeading) {
                 if let developed, !selected {
                     Text(developed.name)
@@ -152,17 +164,23 @@ private struct FrameCell: View {
                         .padding(.vertical, 3)
                         .background(Theme.bg.opacity(0.72), in: Capsule())
                         .padding(5)
+                        .allowsHitTesting(false)
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { lab.toggle(asset) }
-            .contextMenu {
-                Button(selected ? "Leave this one out" : "Develop this one too") { lab.toggle(asset) }
-                if developed != nil {
-                    Button("Back to original", role: .destructive) { lab.backToOriginal(asset) }
+            .overlay(alignment: .topTrailing) {
+                if developed == nil || selected {
+                    Button {
+                        lab.toggle(asset)
+                    } label: {
+                        Tick(on: selected)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(lab.isBusy)
+                    .accessibilityIdentifier(selected ? "ticked" : "unticked")
+                    .accessibilityLabel(selected ? "Ticked. Will be developed." : "Not ticked")
                 }
-            } preview: {
-                FramePreview(asset: asset, look: selected ? lab.look : nil, fromOriginal: selected && developed != nil)
             }
             .task(id: key(selected: selected, developed: developed != nil)) {
                 image = await Thumbs.shared.image(
@@ -170,9 +188,6 @@ private struct FrameCell: View {
                     look: selected ? lab.look : nil,
                     fromOriginal: selected && developed != nil)
             }
-            .accessibilityElement()
-            .accessibilityLabel(selected ? "Photo, will be developed" : "Photo")
-            .accessibilityAddTraits(.isButton)
     }
 
     private func key(selected: Bool, developed: Bool) -> String {
@@ -181,25 +196,24 @@ private struct FrameCell: View {
     }
 }
 
-private struct FramePreview: View {
-    let asset: PHAsset
-    let look: Look?
-    let fromOriginal: Bool
-    @State private var image: UIImage?
+/// The round tick mark in a frame's corner.
+private struct Tick: View {
+    let on: Bool
 
     var body: some View {
-        let ratio = CGFloat(max(asset.pixelWidth, 1)) / CGFloat(max(asset.pixelHeight, 1))
-        Theme.panel
-            .aspectRatio(ratio, contentMode: .fit)
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFit()
-                }
+        ZStack {
+            Circle()
+                .fill(on ? Theme.accent : Color.black.opacity(0.28))
+            Circle()
+                .strokeBorder(.white.opacity(on ? 0 : 0.85), lineWidth: 1.5)
+            if on {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Theme.accentInk)
             }
-            .frame(width: 340)
-            .task {
-                image = await Thumbs.shared.image(for: asset, side: 1100, look: look, fromOriginal: fromOriginal)
-            }
+        }
+        .frame(width: 22, height: 22)
+        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
     }
 }
 
@@ -228,7 +242,7 @@ private struct Dock: View {
     }
 }
 
-private struct StatusLine: View {
+struct StatusLine: View {
     @EnvironmentObject private var lab: Lab
 
     var body: some View {
@@ -258,12 +272,13 @@ private struct StatusLine: View {
     }
 
     private func finishedText(_ count: Int, _ missed: Int, _ look: String) -> String {
-        var text = "\(count) \(count == 1 ? "photo" : "photos") developed in \(look). They're in your library."
+        var text = "\(count) \(count == 1 ? "photo" : "photos") developed in \(look)."
         if missed > 0 { text += " \(missed) could not be read." }
         return text
     }
 }
 
+/// A film, shown on one of the user's own photos.
 private struct FilmChip: View {
     @EnvironmentObject private var lab: Lab
     let look: Look
@@ -288,13 +303,13 @@ private struct FilmChip: View {
                             .strokeBorder(loaded ? Theme.accent : .clear, lineWidth: 2)
                     }
                 Text(look.name)
-                    .font(.caption.weight(loaded ? .semibold : .regular))
-                    .foregroundStyle(loaded ? Theme.text : Theme.muted)
+                    .font(.system(size: 13, weight: .semibold, design: .serif))
+                    .foregroundStyle(loaded ? Theme.accent : Theme.muted)
             }
         }
         .buttonStyle(.plain)
         .disabled(lab.isBusy)
-        .accessibilityIdentifier("film-\(look.id)")
+        .accessibilityIdentifier("chip-\(look.id)")
         .accessibilityLabel("\(look.name). \(look.blurb)")
         .accessibilityAddTraits(loaded ? .isSelected : [])
         .task(id: sampleKey) {
@@ -340,7 +355,7 @@ private struct DevelopButton: View {
             Button {
                 lab.develop()
             } label: {
-                Text(count == 0 ? "Nothing to develop" : "Develop \(count) \(count == 1 ? "photo" : "photos")")
+                Text(count == 0 ? "Nothing ticked" : "Develop \(count) \(count == 1 ? "photo" : "photos")")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(count == 0 ? Theme.muted : Theme.accentInk)
                     .frame(maxWidth: .infinity, minHeight: 50)

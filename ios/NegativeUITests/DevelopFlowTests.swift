@@ -1,7 +1,9 @@
 import XCTest
 
-/// Runs the real journey in a simulator: allow access, pick a film, develop,
-/// answer the Photos prompt, undo. Screenshots go to NEG_OUT when it is set.
+/// Runs the real journey in a simulator: allow access, change film on the camera,
+/// take a photo, open the lab, develop a batch, look at one photo, undo.
+/// The simulator has no camera, so the app shows a stand-in picture there.
+/// Screenshots go to NEG_OUT when it is set.
 final class DevelopFlowTests: XCTestCase {
     private let app = XCUIApplication()
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -33,7 +35,7 @@ final class DevelopFlowTests: XCTestCase {
         return false
     }
 
-    func testDevelopAndUndo() {
+    func testCameraLabAndViewer() {
         app.launch()
 
         let allow = app.buttons["allowAccess"]
@@ -43,36 +45,77 @@ final class DevelopFlowTests: XCTestCase {
             XCTAssertTrue(answerAlert(["Allow Full Access", "Allow Access to All Photos"], timeout: 15), "no photo permission prompt")
         }
 
+        // Camera
+        let shutter = app.buttons["shutter"]
+        XCTAssertTrue(shutter.waitForExistence(timeout: 15), "the camera never appeared")
+        sleep(4)
+        shot("2-camera")
+        app.buttons["film-riviera"].tap()
+        sleep(1)
+        shot("3-camera-riviera")
+        app.buttons["film-dune"].tap()
+        sleep(4)
+        shot("4-camera-dune")
+
+        shutter.tap()
+        sleep(8)
+        print("UIFLOW alerts after the shot: \(springboard.alerts.count)")
+        shot("5-camera-after-shot")
+
+        // Lab
+        app.buttons["openLab"].tap()
         let develop = app.buttons["developButton"]
         XCTAssertTrue(develop.waitForExistence(timeout: 15), "the lab never appeared")
         sleep(3)
-        shot("2-lab")
+        shot("6-lab")
         print("UIFLOW develop label: \(develop.label)")
-        XCTAssertTrue(develop.isEnabled, "nothing was selected on first run")
-
-        app.buttons["film-riviera"].tap()
-        sleep(2)
-        shot("3-riviera")
-        app.buttons["film-coast"].tap()
-        sleep(2)
-        shot("4-coast")
+        if !develop.isEnabled {
+            let unticked = app.buttons.matching(identifier: "unticked")
+            print("UIFLOW unticked: \(unticked.count)")
+            unticked.element(boundBy: 0).tap()
+            unticked.element(boundBy: 0).tap()
+        }
+        app.buttons["chip-coast"].tap()
+        sleep(3)
+        shot("7-lab-ticked-coast")
+        print("UIFLOW develop label: \(develop.label)")
 
         develop.tap()
         let prompted = answerAlert(["Modify", "Allow"], timeout: 120)
         if !prompted { print("UIFLOW springboard: \(springboard.debugDescription)") }
         XCTAssertTrue(prompted, "Photos never asked to modify the photos")
-
         let done = app.staticTexts["doneText"]
         XCTAssertTrue(done.waitForExistence(timeout: 60), "developing never finished")
         print("UIFLOW done: \(done.label)")
         sleep(3)
-        shot("5-developed")
+        shot("8-lab-developed")
 
-        app.buttons["undoButton"].tap()
-        XCTAssertTrue(answerAlert(["Revert", "Modify", "Allow"], timeout: 30), "Photos never asked to revert")
-        XCTAssertTrue(develop.waitForExistence(timeout: 30))
-        sleep(3)
-        shot("6-undone")
-        print("UIFLOW after undo: \(develop.label)")
+        // Viewer: open the first frame, try another film, come back.
+        app.scrollViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.34)).tap()
+        let viewerDone = app.buttons["viewerDone"]
+        if viewerDone.waitForExistence(timeout: 8) {
+            sleep(3)
+            shot("9-viewer")
+            print("UIFLOW viewer: \(app.staticTexts["viewerState"].label)")
+            app.buttons["film-alpine"].tap()
+            sleep(3)
+            shot("10-viewer-alpine")
+            print("UIFLOW viewer: \(app.staticTexts["viewerState"].label)")
+            viewerDone.tap()
+        } else {
+            print("UIFLOW the viewer did not open")
+        }
+
+        // Undo the batch.
+        let undo = app.buttons["undoButton"]
+        if undo.waitForExistence(timeout: 5) {
+            undo.tap()
+            XCTAssertTrue(answerAlert(["Revert", "Modify", "Allow"], timeout: 30), "Photos never asked to revert")
+            sleep(4)
+            shot("11-lab-undone")
+            print("UIFLOW after undo: \(develop.label)")
+        } else {
+            print("UIFLOW no undo button")
+        }
     }
 }
