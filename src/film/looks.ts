@@ -120,21 +120,21 @@ const riviera: Look = {
   name: 'Riviera',
   blurb: 'Vivid lake film. Turquoise water, golden greens.',
   soften: 0.0005,
-  exposure: 0.1,
+  exposure: 0.0,
   wb: [1.0, 1.0, 1.0],
-  contrast: 1.32,
+  contrast: 1.24,
   pivot: 0.2,
-  knee: 0.55,
-  white: 0.97,
+  knee: 0.45,
+  white: 0.95,
   black: [0.0012, 0.0012, 0.0014],
   shadowTint: [0.96, 1.0, 1.05],
   shadowRange: 0.12,
   highlightTint: [1.0, 1.0, 1.0],
-  saturation: 0.96,
+  saturation: 0.94,
   density: 0.3,
   bands: [
-    B(6, 1.1, 1.0), // red -> orange-red
-    B(-2, 1.1, 1.02), // orange
+    B(4, 1.0, 1.0), // red -> orange-red
+    B(-2, 1.02, 1.02), // orange
     B(-4, 1.0, 0.98), // yellow -> gold
     B(-4, 0.95, 0.9), // green, dense
     B(6, 0.72, 1.03), // aqua
@@ -142,7 +142,7 @@ const riviera: Look = {
     B(-20, 0.8, 1.0), // purple
     B(0, 0.95, 1.0), // magenta
   ],
-  halation: { amount: 0.7, threshold: 0.6, radius: 0.006, tint: [1.0, 0.3, 0.08] },
+  halation: { amount: 0.4, threshold: 0.6, radius: 0.006, tint: [1.0, 0.3, 0.08] },
   grain: { amount: 0.03, cells: 2600, chroma: 0.4, shadows: 0.6, highlights: 0.25 },
 };
 
@@ -156,7 +156,7 @@ const dune: Look = {
   blurb: 'Golden and earthy. Brown shadows, matte whites.',
   soften: 0.0004,
   exposure: 0.1,
-  wb: [1.2, 0.97, 0.72],
+  wb: [1.17, 0.975, 0.76],
   contrast: 1.2,
   pivot: 0.2,
   knee: 0.36,

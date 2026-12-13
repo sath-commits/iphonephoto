@@ -82,6 +82,9 @@ export async function exportJpeg(
 
   const strip = new Uint8ClampedArray(frame.w * Math.min(tileH, frame.h) * 4);
   const scratch = new Uint8Array(tileW * tileH * 4);
+  const cut = document.createElement('canvas');
+  const cutCtx = cut.getContext('2d', { alpha: false })!;
+  cutCtx.imageSmoothingEnabled = false;
   const rows = Math.ceil(frame.h / tileH);
   const cols = Math.ceil(frame.w / tileW);
   let tiles = 0;
@@ -100,9 +103,14 @@ export async function exportJpeg(
       const pw = px1 - px0;
       const ph = py1 - py0;
 
-      const tile = await createImageBitmap(full, frame.x + px0, frame.y + py0, pw, ph);
-      pipeline.renderTile(settings, tile, pw, ph, ix - px0, iy - py0, iw, ih, px0, py0, frame.w, frame.h, scratch);
-      tile.close();
+      // Cut the tile out with a 2D canvas. Cropping with createImageBitmap(bitmap, x, y, w, h)
+      // reads the wrong region in Chromium when the photo carries an EXIF rotation.
+      if (cut.width !== pw || cut.height !== ph) {
+        cut.width = pw;
+        cut.height = ph;
+      }
+      cutCtx.drawImage(full, frame.x + px0, frame.y + py0, pw, ph, 0, 0, pw, ph);
+      pipeline.renderTile(settings, cut, pw, ph, ix - px0, iy - py0, iw, ih, px0, py0, frame.w, frame.h, scratch);
 
       // Copy the tile's rows into the strip.
       for (let y = 0; y < ih; y++) {
@@ -121,6 +129,7 @@ export async function exportJpeg(
     await nextFrame(); // let the progress bar paint
   }
   pipeline.endExport();
+  cut.width = cut.height = 0;
 
   let blob: Blob;
   if (ctx) {
