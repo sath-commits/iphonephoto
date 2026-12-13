@@ -1,0 +1,164 @@
+import Foundation
+import simd
+
+/// One hue band: how far to turn the hue, and what to do to chroma and lightness there.
+struct Band {
+    /// Degrees.
+    var hueShift: Float
+    var chroma: Float
+    var lightness: Float
+
+    init(_ hueShift: Float = 0, _ chroma: Float = 1, _ lightness: Float = 1) {
+        self.hueShift = hueShift
+        self.chroma = chroma
+        self.lightness = lightness
+    }
+}
+
+/// A film. Every look is a set of constants for the same pipeline.
+/// These are the same numbers as `src/film/looks.ts` in the web app, which is
+/// where looks are tuned against the film scans. Colour values are linear light.
+struct Look: Identifiable {
+    struct Halation {
+        var amount: Float
+        /// Linear luminance where highlights start to bleed.
+        var threshold: Float
+        /// Blur sigma as a fraction of the frame's long edge.
+        var radius: Float
+        var tint: SIMD3<Float>
+    }
+
+    struct Grain {
+        /// Standard deviation in display-encoded units at midtones.
+        var amount: Float
+        /// Fine grain cells across the frame's long edge.
+        var cells: Float
+        /// 0 = pure luminance grain, 1 = fully independent per channel.
+        var chroma: Float
+        /// Relative strength in deep shadows and in highlights (midtones are 1).
+        var shadows: Float
+        var highlights: Float
+    }
+
+    let id: String
+    let name: String
+    let blurb: String
+
+    /// Gaussian sigma as a fraction of the frame's long edge.
+    var soften: Float
+    /// Exposure offset in stops, applied before the curve.
+    var exposure: Float
+    var wb: SIMD3<Float>
+    var contrast: Float
+    var pivot: Float
+    var knee: Float
+    var white: Float
+    var black: SIMD3<Float>
+    var shadowTint: SIMD3<Float>
+    var shadowRange: Float
+    var highlightTint: SIMD3<Float>
+    var saturation: Float
+    var density: Float
+    /// red, orange, yellow, green, aqua, blue, purple, magenta
+    var bands: [Band]
+    var halation: Halation
+    var grain: Grain
+}
+
+extension Look {
+    /// Muted mountain and forest film. Olive greens, pale cyan skies, cream highlights.
+    static let alpine = Look(
+        id: "alpine", name: "Alpine", blurb: "Muted mountain film. Olive greens, pale cyan sky.",
+        soften: 0.00055, exposure: 0.15, wb: [1.04, 1.0, 0.93],
+        contrast: 1.1, pivot: 0.2, knee: 0.42, white: 0.86,
+        black: [0.0098, 0.0072, 0.0062],
+        shadowTint: [0.95, 1.02, 1.02], shadowRange: 0.22,
+        highlightTint: [1.03, 1.0, 0.93],
+        saturation: 0.9, density: 0.12,
+        bands: [
+            Band(4, 0.95, 1.0), Band(2, 1.02, 1.0), Band(-4, 0.95, 0.98), Band(-12, 0.68, 0.92),
+            Band(-6, 0.55, 1.0), Band(-28, 0.38, 1.12), Band(-12, 0.6, 1.0), Band(0, 0.85, 1.0),
+        ],
+        halation: .init(amount: 0.5, threshold: 0.55, radius: 0.006, tint: [1.0, 0.3, 0.08]),
+        grain: .init(amount: 0.034, cells: 2600, chroma: 0.28, shadows: 0.45, highlights: 0.28))
+
+    /// Vivid lake film. Turquoise sky and water, golden greens, true blacks.
+    static let riviera = Look(
+        id: "riviera", name: "Riviera", blurb: "Vivid lake film. Turquoise water, golden greens.",
+        soften: 0.0005, exposure: 0.0, wb: [1.0, 1.0, 1.0],
+        contrast: 1.24, pivot: 0.2, knee: 0.45, white: 0.95,
+        black: [0.0012, 0.0012, 0.0014],
+        shadowTint: [0.96, 1.0, 1.05], shadowRange: 0.12,
+        highlightTint: [1.0, 1.0, 1.0],
+        saturation: 0.94, density: 0.3,
+        bands: [
+            Band(4, 1.0, 1.0), Band(-2, 1.02, 1.02), Band(-4, 1.0, 0.98), Band(-4, 0.95, 0.9),
+            Band(6, 0.72, 1.03), Band(-34, 0.56, 1.12), Band(-20, 0.8, 1.0), Band(0, 0.95, 1.0),
+        ],
+        halation: .init(amount: 0.4, threshold: 0.6, radius: 0.006, tint: [1.0, 0.3, 0.08]),
+        grain: .init(amount: 0.03, cells: 2600, chroma: 0.4, shadows: 0.6, highlights: 0.25))
+
+    /// Golden and earthy. Heavy warm balance, brown shadows, matte whites.
+    static let dune = Look(
+        id: "dune", name: "Dune", blurb: "Golden and earthy. Brown shadows, matte whites.",
+        soften: 0.0004, exposure: 0.1, wb: [1.17, 0.975, 0.76],
+        contrast: 1.2, pivot: 0.2, knee: 0.36, white: 0.76,
+        black: [0.0022, 0.001, 0.0004],
+        shadowTint: [1.14, 0.97, 0.8], shadowRange: 0.2,
+        highlightTint: [0.98, 1.01, 1.08],
+        saturation: 0.9, density: 0.3,
+        bands: [
+            Band(8, 0.9, 1.0), Band(0, 1.05, 1.0), Band(-12, 0.85, 0.98), Band(-20, 0.55, 0.9),
+            Band(-4, 0.36, 1.04), Band(-18, 0.22, 1.1), Band(-10, 0.5, 1.0), Band(4, 0.8, 1.0),
+        ],
+        halation: .init(amount: 0.25, threshold: 0.5, radius: 0.007, tint: [1.0, 0.42, 0.14]),
+        grain: .init(amount: 0.02, cells: 2800, chroma: 0.2, shadows: 0.4, highlights: 0.2))
+
+    /// Sun-bleached seaside. Dusty teal sky, ochre, peach whites that never hit pure white.
+    static let coast = Look(
+        id: "coast", name: "Coast", blurb: "Sun-bleached seaside. Dusty teal, ochre, peach whites.",
+        soften: 0.00045, exposure: 0.25, wb: [1.03, 1.0, 0.95],
+        contrast: 1.12, pivot: 0.2, knee: 0.34, white: 0.7,
+        black: [0.005, 0.0026, 0.0012],
+        shadowTint: [1.1, 0.98, 0.86], shadowRange: 0.16,
+        highlightTint: [1.075, 0.975, 0.935],
+        saturation: 0.92, density: 0.34,
+        bands: [
+            Band(6, 0.95, 1.0), Band(0, 1.1, 1.0), Band(-14, 1.0, 0.98), Band(-18, 0.6, 0.92),
+            Band(4, 0.52, 1.0), Band(-22, 0.4, 1.04), Band(-14, 0.6, 1.0), Band(0, 0.85, 1.0),
+        ],
+        halation: .init(amount: 0.3, threshold: 0.5, radius: 0.006, tint: [1.0, 0.36, 0.12]),
+        grain: .init(amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.3))
+
+    static let all: [Look] = [.alpine, .riviera, .dune, .coast]
+
+    static func named(_ id: String) -> Look {
+        all.first { $0.id == id } ?? .alpine
+    }
+}
+
+/// Per-photo changes on top of a look. The defaults mean "the look as tuned".
+struct Adjust: Codable, Equatable {
+    /// 0...1. How much of the film look is mixed in.
+    var strength: Float = 1
+    /// Stops.
+    var exposure: Float = 0
+    /// -1...1. Trades red against blue around the look's own balance.
+    var warmth: Float = 0
+    /// Multiplier, 1 = the look's own grain.
+    var grain: Float = 1
+    /// Multiplier, 1 = the look's own halation.
+    var halation: Float = 1
+    /// -1 warmer, 0 as the scans, +1 cool green-cyan.
+    var shadows: Float = 0
+}
+
+/// What gets stored with a developed photo, so it can be developed again from
+/// the original instead of on top of itself.
+struct Recipe: Codable, Equatable {
+    static let formatIdentifier = "com.sathcommits.negative.recipe"
+    static let formatVersion = "1"
+
+    var look: String
+    var adjust: Adjust = Adjust()
+}
