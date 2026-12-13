@@ -10,6 +10,8 @@ struct PhotoViewer: View {
     /// A film tapped here, for the photo on screen. Cleared when the page turns.
     @State private var tried: String?
     @State private var comparing = false
+    /// Something was developed or reverted from this screen, so its result belongs here.
+    @State private var acted = false
 
     init(start: String) {
         _current = State(initialValue: start)
@@ -47,6 +49,7 @@ struct PhotoViewer: View {
             .onChange(of: current) { _, _ in
                 tried = nil
                 comparing = false
+                acted = false
             }
 
             if let asset {
@@ -76,12 +79,15 @@ struct PhotoViewer: View {
                 .frame(minHeight: 34)
                 .accessibilityIdentifier("viewerState")
 
-            FilmStrip(chosen: film.id) { look in
+            FilmStrip(chosen: film.id, onChoose: { look in
                 tried = look.id
-            }
+            }, testName: "viewerFilm")
             .disabled(lab.isBusy)
 
-            StatusLine()
+            // A batch developed back on the contact sheet is not this photo's news.
+            if acted {
+                StatusLine()
+            }
 
             HStack(spacing: 10) {
                 Text("Hold for original")
@@ -98,6 +104,7 @@ struct PhotoViewer: View {
 
                 if isAsDeveloped {
                     Button {
+                        acted = true
                         lab.backToOriginal(asset)
                     } label: {
                         Text("Back to original")
@@ -111,6 +118,7 @@ struct PhotoViewer: View {
                     .accessibilityIdentifier("viewerRevert")
                 } else {
                     Button {
+                        acted = true
                         lab.develop(asset, in: film)
                         tried = nil
                     } label: {
