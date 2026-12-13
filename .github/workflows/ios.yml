@@ -1,0 +1,25 @@
+name: iOS
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sw_vers
+          ls /Applications | grep -i xcode
+          xcodebuild -version
+          xcrun simctl list devices available | head -60
+          which xcodegen || true
+          mkdir -p out && echo hello > out/hello.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: out
