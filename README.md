@@ -182,13 +182,13 @@ Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5)
 - The project builds.
 - Each of the four looks, rendered natively, matches the web app's render of the same photo: 1.4 to 1.7 levels out of 255 on average, and no region of the frame more than 6 levels off.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
-- The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Coast, open one in the viewer.
+- The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Coast, open one in the viewer, preview it in another film, then undo the batch.
 
 Not tested:
 
 - Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
-- The Photos confirmation when developing existing photos. The simulator developed them without asking; a phone is expected to ask once per batch.
-- The viewer's film buttons, Back to original, and Undo. The automated run stopped just before them because of a mistake in the test script, since fixed but not rerun.
+- The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
+- Developing a single photo from the viewer, and its Back to original button.
 - HEIC, ProRAW, Live Photo and 48MP inputs. The test photos were 1600 pixel JPEGs.
 - Large batches, and memory use while developing them.
 
