@@ -1,0 +1,7 @@
+node_modules/
+dist/
+
+# Photos stay local until the owner decides whether they belong in this public repo.
+reference/*
+!reference/NOTES.md
+samples/*
