@@ -7,10 +7,15 @@ on:
     paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
+# A newer push replaces a run that is still going, so runs never pile up.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +43,7 @@ jobs:
             | tee ../out/build.log | grep -E "error|warning: [^(]|BUILD|\*\*" | grep -v "appintentsmetadataprocessor" | tail -120
 
       - name: Engine tests
+        id: engine
         working-directory: ios
         run: |
           set -o pipefail
@@ -45,7 +51,7 @@ jobs:
             | tee ../out/unit.log | grep -E "error|Test Case|LOOKDIFF|\*\* TEST|Executed|XCTAssert" | tail -80
 
       - name: Develop flow in the simulator
-        if: success() || failure()
+        if: success() || steps.engine.outcome == 'failure'
         working-directory: ios
         run: |
           set -o pipefail

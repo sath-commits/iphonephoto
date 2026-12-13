@@ -98,6 +98,13 @@ final class FilmEngine {
         context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: Self.sRGB)
     }
 
+    /// An image as sRGB JPEG data. Metadata set on the image (`settingProperties`) is kept.
+    func jpegData(_ image: CIImage, quality: CGFloat = 0.92) -> Data? {
+        context.jpegRepresentation(
+            of: image, colorSpace: Self.sRGB,
+            options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality])
+    }
+
     /// Writes an image as an sRGB JPEG. Metadata set on the image (`settingProperties`) is kept.
     func writeJPEG(_ image: CIImage, to url: URL, quality: CGFloat = 0.92) throws {
         try context.writeJPEGRepresentation(

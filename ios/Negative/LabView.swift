@@ -4,12 +4,14 @@ import SwiftUI
 /// The whole app: a contact sheet of recent photos, the films, and one button.
 struct LabView: View {
     @EnvironmentObject private var lab: Lab
+    /// Set when the lab is shown over the camera. Gives the masthead a way back.
+    var onClose: (() -> Void)?
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Masthead()
+                Masthead(onClose: onClose)
                 if lab.days.isEmpty {
                     Text("No photos here yet. Take some with your camera, then come back.")
                         .font(.callout)
@@ -41,12 +43,21 @@ struct LabView: View {
 
 private struct Masthead: View {
     @EnvironmentObject private var lab: Lab
+    let onClose: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Negative")
-                .font(Theme.display(30).italic())
-                .foregroundStyle(Theme.text)
+            HStack(alignment: .firstTextBaseline) {
+                Text(onClose == nil ? "Negative" : "The lab")
+                    .font(Theme.display(30).italic())
+                    .foregroundStyle(Theme.text)
+                Spacer()
+                if let onClose {
+                    Button("Camera", systemImage: "camera", action: onClose)
+                        .font(.callout.weight(.medium))
+                        .accessibilityIdentifier("backToCamera")
+                }
+            }
             Text(summary)
                 .font(.callout)
                 .foregroundStyle(Theme.muted)

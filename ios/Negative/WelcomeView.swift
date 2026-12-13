@@ -14,12 +14,12 @@ struct WelcomeView: View {
                 .font(Theme.display(36))
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Keep shooting with your normal camera. Open Negative afterwards, tap Develop, and your new photos turn into film right in your library.")
+            Text("Load a film and shoot. Photos land in your library already developed. Photos you took with another camera can be developed too, right where they are.")
                 .font(.body)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 10) {
-                Point("No copies. Each photo changes in place and keeps its date and place.")
+                Point("No copies and no exporting. Each photo is one photo in your library.")
                 Point("The original stays underneath. Revert in Photos, any time.")
                 Point("Nothing is uploaded. It all happens on this phone.")
             }
@@ -36,7 +36,7 @@ struct WelcomeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("allowAccess")
-            Text("Choose Allow Full Access, so Negative can see new photos as you take them.")
+            Text("Choose Allow Full Access, so Negative can save photos and see the ones you want developed.")
                 .font(.footnote)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)

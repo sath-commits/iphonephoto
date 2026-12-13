@@ -137,7 +137,7 @@ final class Lab: NSObject, ObservableObject {
               let changes = try? PHPhotoLibrary.shared().fetchPersistentChanges(since: token)
         else { return [] }
         var ids = Set<String>()
-        changes.enumerateChanges { change, _ in
+        for change in changes {
             if let details = try? change.changeDetails(for: PHObjectType.asset) {
                 ids.formUnion(details.insertedLocalIdentifiers)
             }

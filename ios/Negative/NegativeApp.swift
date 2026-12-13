@@ -22,7 +22,12 @@ struct RootView: View {
         Group {
             switch lab.access {
             case .authorized, .limited:
-                LabView()
+                // The camera is the front door. Where there isn't one, the lab is.
+                if Camera.isSupported {
+                    CameraView()
+                } else {
+                    LabView()
+                }
             case .notDetermined:
                 WelcomeView()
             default:

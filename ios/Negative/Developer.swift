@@ -36,18 +36,21 @@ enum Developer {
               let source = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
         else { throw DevelopError.unreadable }
 
-        // Carry the camera's metadata over. The pixels are upright now, so the
-        // orientation tags have to say so.
+        let film = self.film(from: source, recipe: recipe, engine: engine)
+        try engine.writeJPEG(film, to: output.renderedContentURL)
+        return output
+    }
+
+    /// The film version of a decoded photo, carrying the camera's metadata over.
+    /// The pixels are upright after decoding, so the orientation tags are reset to match.
+    static func film(from source: CIImage, recipe: Recipe, engine: FilmEngine = .shared) -> CIImage {
         var properties = source.properties
         properties[kCGImagePropertyOrientation as String] = 1
         if var tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
             tiff[kCGImagePropertyTIFFOrientation as String] = 1
             properties[kCGImagePropertyTIFFDictionary as String] = tiff
         }
-
-        let film = engine.develop(source, look: look, adjust: recipe.adjust).settingProperties(properties)
-        try engine.writeJPEG(film, to: output.renderedContentURL)
-        return output
+        return engine.develop(source, look: Look.named(recipe.look), adjust: recipe.adjust).settingProperties(properties)
     }
 
     /// Asks Photos for the editable original. If the photo was developed by this

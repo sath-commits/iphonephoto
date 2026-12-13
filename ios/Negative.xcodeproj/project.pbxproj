@@ -292,7 +292,7 @@
 				LOCALIZATION_PREFERS_STRING_CATALOGS = "YES";
 				MTL_FAST_MATH = "YES";
 				MTL_COMPILER_FLAGS = "-fcikernel";
-				MTLLINKER_FLAGS = "-cikernel";
+				MTLLINKER_FLAGS = "-fcikernel";
 				MARKETING_VERSION = "1.0";
 				CURRENT_PROJECT_VERSION = "1";
 				CODE_SIGN_STYLE = "Automatic";
@@ -328,7 +328,7 @@
 				LOCALIZATION_PREFERS_STRING_CATALOGS = "YES";
 				MTL_FAST_MATH = "YES";
 				MTL_COMPILER_FLAGS = "-fcikernel";
-				MTLLINKER_FLAGS = "-cikernel";
+				MTLLINKER_FLAGS = "-fcikernel";
 				MARKETING_VERSION = "1.0";
 				CURRENT_PROJECT_VERSION = "1";
 				CODE_SIGN_STYLE = "Automatic";
@@ -348,6 +348,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				GENERATE_INFOPLIST_FILE = "YES";
 				INFOPLIST_KEY_CFBundleDisplayName = "Negative";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Negative is a camera. It needs the camera to take photos.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Negative saves where each photo was taken with the photo, the way your normal camera does.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Negative develops your photos in place, so it needs to read them and save the film version back to your library. Nothing leaves this phone.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";
@@ -370,6 +372,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
 				GENERATE_INFOPLIST_FILE = "YES";
 				INFOPLIST_KEY_CFBundleDisplayName = "Negative";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Negative is a camera. It needs the camera to take photos.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Negative saves where each photo was taken with the photo, the way your normal camera does.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Negative develops your photos in place, so it needs to read them and save the film version back to your library. Nothing leaves this phone.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";
