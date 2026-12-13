@@ -1,0 +1,67 @@
+name: iOS
+
+# Builds the iPhone app and runs its tests in a simulator.
+# Runs on pull requests that touch the app, or by hand. Merging does not start a run.
+on:
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+# A newer push replaces a run that is still going, so runs never pile up.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Metal toolchain
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Boot a simulator with a few photos in it
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-26-5")) | .value[] | select(.name == "iPhone 17 Pro")] | first | .udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          mkdir -p media out
+          cp ios/NegativeTests/before.jpg media/a.jpg
+          sips -f horizontal media/a.jpg --out media/b.jpg >/dev/null
+          sips -r 90 media/a.jpg --out media/c.jpg >/dev/null
+          sips -c 900 900 media/a.jpg --out media/d.jpg >/dev/null
+          xcrun simctl addmedia "$UDID" media/a.jpg media/b.jpg media/c.jpg media/d.jpg
+          sleep 5
+          ls "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media/DCIM/"* || true
+
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Negative.xcodeproj -scheme Negative -destination "id=$UDID" -derivedDataPath ../dd 2>&1 \
+            | tee ../out/build.log | grep -E "error|warning: [^(]|BUILD|\*\*" | grep -v "appintentsmetadataprocessor" | tail -120
+
+      - name: Engine tests
+        id: engine
+        working-directory: ios
+        run: |
+          set -o pipefail
+          TEST_RUNNER_NEG_OUT="$GITHUB_WORKSPACE/out" xcodebuild test-without-building -project Negative.xcodeproj -scheme Negative -destination "id=$UDID" -derivedDataPath ../dd -only-testing:NegativeTests 2>&1 \
+            | tee ../out/unit.log | grep -E "error|Test Case|LOOKDIFF|\*\* TEST|Executed|XCTAssert" | tail -80
+
+      - name: Develop flow in the simulator
+        if: success() || steps.engine.outcome == 'failure'
+        working-directory: ios
+        run: |
+          set -o pipefail
+          TEST_RUNNER_NEG_OUT="$GITHUB_WORKSPACE/out" xcodebuild test-without-building -project Negative.xcodeproj -scheme Negative -destination "id=$UDID" -derivedDataPath ../dd -only-testing:NegativeUITests 2>&1 \
+            | tee ../out/ui.log | grep -E "error|Test Case|UIFLOW|\*\* TEST|Executed|XCTAssert" | tail -80
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: out

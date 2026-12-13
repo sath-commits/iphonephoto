@@ -20,3 +20,9 @@ test-inputs/
 # The one exception: a stock demo photo (Unsplash) for the landing screen, and its film version.
 !public/demo/before.jpg
 !public/demo/after.jpg
+
+# The iPhone app's own images: its icon, and the same stock photo as test fixtures.
+!ios/Negative/Assets.xcassets/**/*.png
+!ios/NegativeTests/*.jpg
+dd/
+media/
