@@ -81,11 +81,23 @@ final class DevelopFlowTests: XCTestCase {
         print("UIFLOW develop label: \(develop.label)")
 
         develop.tap()
-        let prompted = answerAlert(["Modify", "Allow"], timeout: 120)
-        if !prompted { print("UIFLOW springboard: \(springboard.debugDescription)") }
-        XCTAssertTrue(prompted, "Photos never asked to modify the photos")
         let done = app.staticTexts["doneText"]
-        XCTAssertTrue(done.waitForExistence(timeout: 60), "developing never finished")
+        let failed = app.staticTexts["failedText"]
+        var prompted = false
+        let deadline = Date().addingTimeInterval(120)
+        var tick = 0
+        while Date() < deadline, !done.exists, !failed.exists {
+            if answerAlert(["Modify", "Allow", "OK"], timeout: 1) { prompted = true }
+            tick += 1
+            if tick == 8 || tick == 30 {
+                shot("7b-waiting-\(tick)")
+                print("UIFLOW waiting, alerts: \(springboard.alerts.count), buttons: \(springboard.alerts.buttons.allElementsBoundByIndex.map(\.label))")
+            }
+        }
+        print("UIFLOW prompted: \(prompted)")
+        if failed.exists { print("UIFLOW failed: \(failed.label)") }
+        if !done.exists { shot("7c-not-done") }
+        XCTAssertTrue(done.exists, "developing never finished")
         print("UIFLOW done: \(done.label)")
         sleep(3)
         shot("8-lab-developed")

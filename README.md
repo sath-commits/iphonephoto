@@ -1,6 +1,8 @@
 # Negative
 
-A web app that makes phone photos look like 35mm colour negative film. Everything runs in the browser with WebGL2. Photos never leave the device.
+Makes phone photos look like 35mm colour negative film. There are two versions in this repo: a web app (WebGL2, runs in the browser) and an iPhone app in `ios/` (a film camera plus a lab for photos you already took). Photos never leave the device in either one.
+
+This page covers the web app first. The iPhone app has [its own section](#the-iphone-app).
 
 Four looks, each tuned to a set of real film scans:
 
@@ -60,7 +62,7 @@ npx vercel --prod
 
 ## Photos stay out of this repo
 
-The repo is public, so `.gitignore` blocks every image file, with one exception: `public/demo/before.jpg`, a stock photo from Unsplash used for the landing screen and the "try the sample" button, and `public/demo/after.jpg`, its Alpine version (rebuild it with `node scripts/make-demo.cjs`). To tune or test, put your own files here on your machine:
+The repo is public, so `.gitignore` blocks every image file, with a few exceptions: `public/demo/before.jpg`, a stock photo from Unsplash used for the landing screen and the "try the sample" button; `public/demo/after.jpg`, its Alpine version (rebuild it with `node scripts/make-demo.cjs`); the iPhone app's icon; and the copies of that same stock photo in `ios/NegativeTests/` that the iPhone tests compare against. To tune or test, put your own files here on your machine:
 
 - `reference/<look>/` holds the film scans for that look (`alpine`, `riviera`, `dune`, `coast`). `reference/NOTES.md` records what was measured from them.
 - `samples/` holds ordinary phone photos to run through the pipeline.
@@ -136,6 +138,42 @@ Not tested:
 - The 8-bit fallback used when a GPU can't render to float textures.
 
 Known limits: exported JPEGs carry no EXIF data, and wide-gamut (Display P3) photos are converted to sRGB.
+
+## The iPhone app
+
+`ios/` holds a native iPhone app with the same four looks and nothing to set. No sliders, no settings screen.
+
+**Camera.** The app opens on the camera, and the viewfinder already shows the film look, so what you see is what you get. The four film names sit under the viewfinder. Tap one, or swipe sideways across the viewfinder, to load a different film. Drag up or down to brighten or darken, tap to focus, tap a lens pill to change lens. The shutter also works from the volume buttons and Camera Control.
+
+Each shot is saved to Apple Photos as one photo with two layers: the film version you see, and the untouched original underneath. "Revert" in the Photos app brings the original back at any time. Saving a new shot this way needs no confirmation.
+
+**Your photos.** The thumbnail beside the shutter opens a contact sheet of your library, grouped by day. Photos added since you last developed are ticked for you. Pick a film, tap Develop, and the ticked photos are developed in place, again with the original kept underneath. Photos asks once per batch before it lets an app change existing photos. That prompt belongs to iOS and can't be removed. Undo puts the whole batch back.
+
+Tap any photo to see it large. Swipe between photos, try each film, hold to see the original, then develop that one photo or send it back to its original.
+
+### Run it on your iPhone
+
+Needs a Mac with Xcode 16 or newer and an iPhone on iOS 17 or newer.
+
+1. Open `ios/Negative.xcodeproj` in Xcode.
+2. Select the Negative target, open Signing & Capabilities, and pick your team. If Xcode says the bundle identifier is taken, change `com.sathcommits.negative` to one of your own.
+3. Plug in the phone, choose it as the run destination, and press Run.
+
+The simulator has no camera. There the app uses the newest library photo as a stand-in for the sensor, which is enough to click through every screen.
+
+### How it's built
+
+The film maths is the web pipeline ported to Core Image with three Metal kernels, working in linear light at 16-bit float.
+
+- `ios/Engine/Look.swift`: the constants for the four looks, copied from `src/film/looks.ts`. Change both together.
+- `ios/Engine/FilmKernels.metal`: tone curve, OKLCh hue bands, split toning, halation and grain.
+- `ios/Engine/FilmEngine.swift`: stage order, the halation map, JPEG output.
+- `ios/Negative/Camera.swift`, `FilmFeed.swift`, `CameraView.swift`: capture, the live film viewfinder, the camera screen.
+- `ios/Negative/Lab.swift`, `LabView.swift`, `PhotoViewer.swift`, `Developer.swift`: the library, batch develop, undo, the single-photo viewer, and writing edits back to Photos.
+
+`ios/NegativeTests` renders the stock demo photo in each look and compares it with what the web app produces for the same photo (`ref-<look>.jpg`). If you retune a look, rebuild those references: run `node scripts/tune.cjs --in public/demo --only before --edge 1600`, then shrink each result to 400 pixels wide and save it over the matching file.
+
+`.github/workflows/ios.yml` builds the app and runs the tests on a macOS runner. It runs on pull requests that touch `ios/`, and on demand. It does not release anything.
 
 ## Three tuning changes to try next
 

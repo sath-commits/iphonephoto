@@ -79,14 +79,18 @@ final class Lab: NSObject, ObservableObject {
     func reload() {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.predicate = NSPredicate(format: "(mediaSubtypes & %d) == 0", Int(PHAssetMediaSubtype.photoScreenshot.rawValue))
         options.fetchLimit = limit + 1
         let result = PHAsset.fetchAssets(with: .image, options: options)
 
         var all: [PHAsset] = []
         all.reserveCapacity(min(result.count, limit))
         result.enumerateObjects { asset, index, stop in
-            if index >= self.limit { stop.pointee = true } else { all.append(asset) }
+            if index >= self.limit {
+                stop.pointee = true
+            } else if !asset.mediaSubtypes.contains(.photoScreenshot) {
+                // Screenshots aren't photographs. Nobody wants them developed.
+                all.append(asset)
+            }
         }
         hasMore = result.count > limit
         order = all

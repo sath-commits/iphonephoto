@@ -28,8 +28,10 @@ final class FilmEngineTests: XCTestCase {
     }
 
     /// Mean and worst per-channel difference between two images, in 8-bit levels.
-    private func difference(_ a: CGImage, _ b: CGImage) -> (mean: Double, worst: Double) {
-        let pa = grid(a), pb = grid(b)
+    /// The default grid is fine enough to catch a wrong region and coarse enough
+    /// that grain and hard edges, which never line up exactly, average out.
+    private func difference(_ a: CGImage, _ b: CGImage, width: Int = 96, height: Int = 64) -> (mean: Double, worst: Double) {
+        let pa = grid(a, width: width, height: height), pb = grid(b, width: width, height: height)
         var sum = 0.0, worst = 0.0, count = 0.0
         for i in stride(from: 0, to: pa.count, by: 4) {
             for c in 0..<3 {
@@ -55,10 +57,12 @@ final class FilmEngineTests: XCTestCase {
             let film = try XCTUnwrap(engine.cgImage(engine.develop(source, look: look)), look.id)
             keep(film, as: "native-\(look.id)")
             let reference = try XCTUnwrap(engine.cgImage(try fixture("ref-\(look.id)")))
-            let d = difference(film, reference)
-            print(String(format: "LOOKDIFF %@ mean=%.2f worst=%.1f", look.id, d.mean, d.worst))
-            XCTAssertLessThan(d.mean, 2.5, "\(look.name) drifted from the web app")
-            XCTAssertLessThan(d.worst, 16, "\(look.name) has a region far from the web app")
+            // Overall colour and tone, then a coarse pass that would catch one area going wrong.
+            let fine = difference(film, reference)
+            let coarse = difference(film, reference, width: 12, height: 8)
+            print(String(format: "LOOKDIFF %@ mean=%.2f coarse-worst=%.1f", look.id, fine.mean, coarse.worst))
+            XCTAssertLessThan(fine.mean, 2.5, "\(look.name) drifted from the web app")
+            XCTAssertLessThan(coarse.worst, 8, "\(look.name) has a region far from the web app")
         }
     }
 

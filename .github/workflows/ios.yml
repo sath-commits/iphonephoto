@@ -34,6 +34,8 @@ jobs:
           sips -r 90 media/a.jpg --out media/c.jpg >/dev/null
           sips -c 900 900 media/a.jpg --out media/d.jpg >/dev/null
           xcrun simctl addmedia "$UDID" media/a.jpg media/b.jpg media/c.jpg media/d.jpg
+          sleep 5
+          ls "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media/DCIM/"* || true
 
       - name: Build
         working-directory: ios
