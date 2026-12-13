@@ -1,9 +1,9 @@
 name: iOS
 
 # Builds the iPhone app and runs its tests in a simulator.
+# Runs on pull requests that touch the app, or by hand. Merging does not start a run.
 on:
-  push:
-    branches: ['claude/**']
+  pull_request:
     paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
