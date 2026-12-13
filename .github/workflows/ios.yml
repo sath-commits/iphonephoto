@@ -1,10 +1,9 @@
 name: iOS
 
 # Builds the iPhone app and runs its tests in a simulator.
-# Runs on pull requests that touch the app, or by hand. Merging does not start a run.
+# Runs only when started by hand (Actions tab, "Run workflow"). Pushes, pull
+# requests and merges never start it. It builds and tests; it releases nothing.
 on:
-  pull_request:
-    paths: ['ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 # A newer push replaces a run that is still going, so runs never pile up.

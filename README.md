@@ -173,7 +173,24 @@ The film maths is the web pipeline ported to Core Image with three Metal kernels
 
 `ios/NegativeTests` renders the stock demo photo in each look and compares it with what the web app produces for the same photo (`ref-<look>.jpg`). If you retune a look, rebuild those references: run `node scripts/tune.cjs --in public/demo --only before --edge 1600`, then shrink each result to 400 pixels wide and save it over the matching file.
 
-`.github/workflows/ios.yml` builds the app and runs the tests on a macOS runner. It runs on pull requests that touch `ios/`, and on demand. It does not release anything.
+`.github/workflows/ios.yml` builds the app and runs the tests on a macOS runner. It runs only when someone starts it by hand from the Actions tab. It does not release anything.
+
+### What has and hasn't been tested
+
+Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5):
+
+- The project builds.
+- Each of the four looks, rendered natively, matches the web app's render of the same photo: 1.4 to 1.7 levels out of 255 on average, and no region of the frame more than 6 levels off.
+- Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
+- The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Coast, open one in the viewer.
+
+Not tested:
+
+- Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
+- The Photos confirmation when developing existing photos. The simulator developed them without asking; a phone is expected to ask once per batch.
+- The viewer's film buttons, Back to original, and Undo. The automated run stopped just before them because of a mistake in the test script, since fixed but not rerun.
+- HEIC, ProRAW, Live Photo and 48MP inputs. The test photos were 1600 pixel JPEGs.
+- Large batches, and memory use while developing them.
 
 ## Three tuning changes to try next
 

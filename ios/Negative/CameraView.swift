@@ -94,7 +94,9 @@ struct CameraView: View {
                             .font(.footnote.weight(.medium))
                     }
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.55), radius: 10, y: 1)
+                    // A tight shadow for the letter edges, a wide one to calm a busy scene behind.
+                    .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(0.5), radius: 16)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
                     .transition(.opacity)
@@ -187,7 +189,7 @@ struct CameraView: View {
                         .font(.caption.monospacedDigit().weight(.semibold))
                         .foregroundStyle(on ? Theme.accent : .white)
                         .frame(width: on ? 42 : 36, height: on ? 42 : 36)
-                        .background(Theme.bg.opacity(on ? 0.78 : 0.5), in: Circle())
+                        .background(Theme.bg.opacity(on ? 0.92 : 0.6), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(lens.label) times lens")
@@ -297,6 +299,8 @@ struct FilmStrip: View {
     var chosen: String?
     /// What a tap does. Defaults to loading that film.
     var onChoose: ((Look) -> Void)?
+    /// Start of each button's test name, so two strips on screen can be told apart.
+    var testName = "film"
 
     var body: some View {
         HStack(spacing: 0) {
@@ -317,7 +321,7 @@ struct FilmStrip: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("film-\(look.id)")
+                .accessibilityIdentifier("\(testName)-\(look.id)")
                 .accessibilityLabel("\(look.name). \(look.blurb)")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
