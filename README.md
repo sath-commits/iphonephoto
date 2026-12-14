@@ -8,10 +8,12 @@ Four looks, each tuned to a set of real film scans:
 
 | Look | Character |
 |---|---|
-| Alpine | Mountain and forest film. Cream highlights, olive greens, pale cyan skies. |
-| Riviera | Vivid lake film. True blacks, turquoise water, dense greens. The punchiest of the four. |
-| Dune | Golden and earthy. Heavy warm balance, brown shadows, matte whites. |
-| Coast | Sun-bleached seaside. Dusty teal sky, ochre, peach whites, low contrast. |
+| Moss | Mountain and forest film. Cream highlights, olive greens, pale cyan skies. |
+| Lagoon | Vivid lake film. True blacks, turquoise water, dense greens. The punchiest of the four. |
+| Ochre | Golden and earthy. Heavy warm balance, brown shadows, matte whites. |
+| Salt | Sun-bleached seaside. Dusty teal sky, sand, peach whites, low contrast. |
+
+The films were first called Alpine, Riviera, Dune and Coast. Those are still their ids, so file names, export names, `?look=` and the `reference/` folders use the old words.
 
 What you can do with it:
 
@@ -62,7 +64,7 @@ npx vercel --prod
 
 ## Photos stay out of this repo
 
-The repo is public, so `.gitignore` blocks every image file, with a few exceptions: `public/demo/before.jpg`, a stock photo from Unsplash used for the landing screen and the "try the sample" button; `public/demo/after.jpg`, its Alpine version (rebuild it with `node scripts/make-demo.cjs`); the iPhone app's icon; and the copies of that same stock photo in `ios/NegativeTests/` that the iPhone tests compare against. To tune or test, put your own files here on your machine:
+The repo is public, so `.gitignore` blocks every image file, with a few exceptions: `public/demo/before.jpg`, a stock photo from Unsplash used for the landing screen and the "try the sample" button; `public/demo/after.jpg`, its Moss version (rebuild it with `node scripts/make-demo.cjs`); the iPhone app's icon; and the copies of that same stock photo in `ios/NegativeTests/` that the iPhone tests compare against. To tune or test, put your own files here on your machine:
 
 - `reference/<look>/` holds the film scans for that look (`alpine`, `riviera`, `dune`, `coast`). `reference/NOTES.md` records what was measured from them.
 - `samples/` holds ordinary phone photos to run through the pipeline.
@@ -145,12 +147,12 @@ Known limits: exported JPEGs carry no EXIF data, and wide-gamut (Display P3) pho
 
 | Film | Character |
 |---|---|
-| Alpine, Riviera, Dune, Coast | The four looks above, tuned against film scans. |
-| Garden | Soft and gentle, for people. Low contrast, open shadows, light skin, quiet greens. |
-| Avenue | Night film. Cool blue-green shadows, warm lights with a red glow, coarse grain. |
-| Station | Black and white. Darker sky, brighter skin, heavy grain. |
+| Moss, Lagoon, Ochre, Salt | The four looks above, tuned against film scans. |
+| Linen | Soft and gentle, for people. Low contrast, open shadows, light skin, quiet greens. |
+| Ember | Night film. Cool blue-green shadows, warm lights with a red glow, coarse grain. |
+| Graphite | Black and white. Darker sky, brighter skin, heavy grain. |
 
-Garden, Avenue and Station were tuned by eye on a handful of test photos, with no film scans behind them, so treat them as first drafts. The web picker still shows only the first four.
+Linen, Ember and Graphite were tuned by eye on a handful of test photos, with no film scans behind them, so treat them as first drafts. The web picker still shows only the first four.
 
 **Camera.** The app opens on the camera, and the viewfinder already shows the film look, so what you see is what you get. The film names sit on a strip under the viewfinder, and the one in the middle is loaded. Slide the strip, tap a name, or swipe sideways across the viewfinder to load a different film. Drag up or down to brighten or darken, tap to focus, tap a lens pill to change lens. The shutter also works from the volume buttons and Camera Control.
 
@@ -215,11 +217,11 @@ Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5)
 - The project builds.
 - Each of the first four looks, rendered natively, matches the web app's render of the same photo: 1.4 to 1.7 levels out of 255 on average, and no region of the frame more than 6 levels off.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
-- The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Coast, open one in the viewer, preview it in another film, then undo the batch.
+- The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Salt, open one in the viewer, preview it in another film, then undo the batch.
 
 Not tested:
 
-- Garden, Avenue and Station in the app, and the sliding film strip. They were added after the last build check, so this code has not been compiled yet. The same engine test covers the three new films once it runs.
+- Linen, Ember and Graphite in the app, and the sliding film strip. They were added after the last build check, so this code has not been compiled yet. The same engine test covers the three new films once it runs.
 - Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
 - The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
 - Developing a single photo from the viewer, and its Back to original button.
@@ -230,6 +232,6 @@ Not tested:
 
 1. **Lift backlit faces.** People standing against a bright sky stay dark in every look, because film contrast deepens what the phone already underexposed. A gentle lift in the lower midtones only (raise the tone curve between the black floor and the pivot, leave the floor itself alone) would help skin without flattening the picture. Start in `toneCurve` in `shaders.ts` and expose the amount per look.
 
-2. **Protect skin in Riviera, and make Dune's warmth relative.** Riviera's saturation and density push skin toward orange. Narrowing the orange band or lowering its chroma while keeping blue and green strong should hold the look on landscapes and calm it on people. Dune adds a fixed warm balance, which is too much on photos that are already warm (indoor tungsten light). Scaling its white balance by how warm the input's midtones already are would even that out.
+2. **Protect skin in Lagoon, and make Ochre's warmth relative.** Lagoon's saturation and density push skin toward orange. Narrowing the orange band or lowering its chroma while keeping blue and green strong should hold the look on landscapes and calm it on people. Ochre adds a fixed warm balance, which is too much on photos that are already warm (indoor tungsten light). Scaling its white balance by how warm the input's midtones already are would even that out.
 
-3. **Measure grain for Dune and Coast from real frames.** Their reference images are collages of small tiles, so grain size and strength could not be measured and were scaled down from Alpine. One full-resolution scan from each set would be enough to set `grain.amount`, `grain.cells` and the shadow and highlight falloff properly. The same scans would settle whether halation should stay on by default, since none of the current references shows it clearly.
+3. **Measure grain for Ochre and Salt from real frames.** Their reference images are collages of small tiles, so grain size and strength could not be measured and were scaled down from Moss. One full-resolution scan from each set would be enough to set `grain.amount`, `grain.cells` and the shadow and highlight falloff properly. The same scans would settle whether halation should stay on by default, since none of the current references shows it clearly.

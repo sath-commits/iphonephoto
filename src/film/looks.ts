@@ -77,12 +77,12 @@ export interface Look {
 const B = (shift = 0, chroma = 1, light = 1): Band => [shift, chroma, light];
 
 /**
- * Alpine. Tuned to reference/alpine: muted mountain and forest scans.
+ * Moss. Tuned to reference/alpine: muted mountain and forest scans.
  * Olive greens, pale cyan skies, cream highlights, warm brown-black floor.
  */
 const alpine: Look = {
   id: 'alpine',
-  name: 'Alpine',
+  name: 'Moss',
   blurb: 'Muted mountain film. Olive greens, pale cyan sky.',
   soften: 0.00055,
   exposure: 0.15,
@@ -112,12 +112,12 @@ const alpine: Look = {
 };
 
 /**
- * Riviera. Tuned to reference/riviera: saturated lake scans.
+ * Lagoon. Tuned to reference/riviera: saturated lake scans.
  * Turquoise sky and water, golden greens, hot oranges, true blacks, strong contrast.
  */
 const riviera: Look = {
   id: 'riviera',
-  name: 'Riviera',
+  name: 'Lagoon',
   blurb: 'Vivid lake film. Turquoise water, golden greens.',
   soften: 0.0005,
   exposure: 0.0,
@@ -147,12 +147,12 @@ const riviera: Look = {
 };
 
 /**
- * Dune. Tuned to reference/dune: golden-hour interiors and terraces.
+ * Ochre. Tuned to reference/dune: golden-hour interiors and terraces.
  * Heavy warm balance, brown shadows, matte off-white highlights, quiet greens and blues.
  */
 const dune: Look = {
   id: 'dune',
-  name: 'Dune',
+  name: 'Ochre',
   blurb: 'Golden and earthy. Brown shadows, matte whites.',
   soften: 0.0004,
   exposure: 0.1,
@@ -182,13 +182,13 @@ const dune: Look = {
 };
 
 /**
- * Coast. Tuned to reference/coast: bright seaside town frames.
+ * Salt. Tuned to reference/coast: bright seaside town frames.
  * Dusty teal sky, ochre and sand, peach-white walls that never hit pure white.
  */
 const coast: Look = {
   id: 'coast',
-  name: 'Coast',
-  blurb: 'Sun-bleached seaside. Dusty teal, ochre, peach whites.',
+  name: 'Salt',
+  blurb: 'Sun-bleached seaside. Dusty teal, sand, peach whites.',
   soften: 0.00045,
   exposure: 0.25,
   wb: [1.03, 1.0, 0.95],
@@ -217,13 +217,13 @@ const coast: Look = {
 };
 
 /**
- * Station. Black and white, tuned by eye (no reference scans yet).
+ * Graphite. Black and white, tuned by eye (no reference scans yet).
  * Silver-print contrast, a yellow-filter sky (blue goes darker, skin a touch lighter),
  * neutral glow instead of red halation, heavier grain.
  */
 const station: Look = {
   id: 'station',
-  name: 'Station',
+  name: 'Graphite',
   blurb: 'Black and white. Deep sky, bright skin, heavy grain.',
   soften: 0.00045,
   exposure: 0.12,
@@ -253,13 +253,13 @@ const station: Look = {
 };
 
 /**
- * Garden. Soft film for people, tuned by eye (no reference scans yet).
+ * Linen. Soft film for people, tuned by eye (no reference scans yet).
  * Low contrast, open shadows, a little bright, skin kept light and unsaturated,
  * quiet greens and a pale sky.
  */
 const garden: Look = {
   id: 'garden',
-  name: 'Garden',
+  name: 'Linen',
   blurb: 'Soft and gentle. Kind to faces, quiet greens.',
   soften: 0.00055,
   exposure: 0.27,
@@ -289,13 +289,13 @@ const garden: Look = {
 };
 
 /**
- * Avenue. Night film, tuned by eye (no reference scans yet).
+ * Ember. Night film, tuned by eye (no reference scans yet).
  * Balanced for warm lamps, so shadows go blue-green while lights stay warm.
  * Deep blacks, strong red glow around lights, coarse grain.
  */
 const avenue: Look = {
   id: 'avenue',
-  name: 'Avenue',
+  name: 'Ember',
   blurb: 'Night film. Cool shadows, warm lights that glow.',
   soften: 0.0005,
   exposure: 0.1,

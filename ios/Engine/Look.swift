@@ -68,7 +68,7 @@ struct Look: Identifiable {
 extension Look {
     /// Muted mountain and forest film. Olive greens, pale cyan skies, cream highlights.
     static let alpine = Look(
-        id: "alpine", name: "Alpine", blurb: "Muted mountain film. Olive greens, pale cyan sky.",
+        id: "alpine", name: "Moss", blurb: "Muted mountain film. Olive greens, pale cyan sky.",
         soften: 0.00055, exposure: 0.15, wb: [1.04, 1.0, 0.93],
         contrast: 1.1, pivot: 0.2, knee: 0.42, white: 0.86,
         black: [0.0098, 0.0072, 0.0062],
@@ -84,7 +84,7 @@ extension Look {
 
     /// Vivid lake film. Turquoise sky and water, golden greens, true blacks.
     static let riviera = Look(
-        id: "riviera", name: "Riviera", blurb: "Vivid lake film. Turquoise water, golden greens.",
+        id: "riviera", name: "Lagoon", blurb: "Vivid lake film. Turquoise water, golden greens.",
         soften: 0.0005, exposure: 0.0, wb: [1.0, 1.0, 1.0],
         contrast: 1.24, pivot: 0.2, knee: 0.45, white: 0.95,
         black: [0.0012, 0.0012, 0.0014],
@@ -100,7 +100,7 @@ extension Look {
 
     /// Golden and earthy. Heavy warm balance, brown shadows, matte whites.
     static let dune = Look(
-        id: "dune", name: "Dune", blurb: "Golden and earthy. Brown shadows, matte whites.",
+        id: "dune", name: "Ochre", blurb: "Golden and earthy. Brown shadows, matte whites.",
         soften: 0.0004, exposure: 0.1, wb: [1.17, 0.975, 0.76],
         contrast: 1.2, pivot: 0.2, knee: 0.36, white: 0.76,
         black: [0.0022, 0.001, 0.0004],
@@ -114,9 +114,9 @@ extension Look {
         halation: .init(amount: 0.25, threshold: 0.5, radius: 0.007, tint: [1.0, 0.42, 0.14]),
         grain: .init(amount: 0.02, cells: 2800, chroma: 0.2, shadows: 0.4, highlights: 0.2))
 
-    /// Sun-bleached seaside. Dusty teal sky, ochre, peach whites that never hit pure white.
+    /// Sun-bleached seaside. Dusty teal sky, sand, peach whites that never hit pure white.
     static let coast = Look(
-        id: "coast", name: "Coast", blurb: "Sun-bleached seaside. Dusty teal, ochre, peach whites.",
+        id: "coast", name: "Salt", blurb: "Sun-bleached seaside. Dusty teal, sand, peach whites.",
         soften: 0.00045, exposure: 0.25, wb: [1.03, 1.0, 0.95],
         contrast: 1.12, pivot: 0.2, knee: 0.34, white: 0.7,
         black: [0.005, 0.0026, 0.0012],
@@ -133,7 +133,7 @@ extension Look {
     /// Soft film for people. Low contrast, open shadows, light skin, quiet greens.
     /// Tuned by eye, not against scans.
     static let garden = Look(
-        id: "garden", name: "Garden", blurb: "Soft and gentle. Kind to faces, quiet greens.",
+        id: "garden", name: "Linen", blurb: "Soft and gentle. Kind to faces, quiet greens.",
         soften: 0.00055, exposure: 0.27, wb: [1.02, 1.0, 0.975],
         contrast: 1.0, pivot: 0.2, knee: 0.4, white: 0.9,
         black: [0.006, 0.0054, 0.0054],
@@ -150,7 +150,7 @@ extension Look {
     /// Night film. Balanced for warm lamps, so shadows go blue-green while lights
     /// stay warm and glow red. Tuned by eye, not against scans.
     static let avenue = Look(
-        id: "avenue", name: "Avenue", blurb: "Night film. Cool shadows, warm lights that glow.",
+        id: "avenue", name: "Ember", blurb: "Night film. Cool shadows, warm lights that glow.",
         soften: 0.0005, exposure: 0.1, wb: [0.9, 1.0, 1.15],
         contrast: 1.2, pivot: 0.18, knee: 0.46, white: 0.94,
         black: [0.0018, 0.0024, 0.0034],
@@ -167,7 +167,7 @@ extension Look {
     /// Black and white. The band lightness acts like a colour filter over the lens:
     /// blue sky goes darker, skin a little brighter. Tuned by eye, not against scans.
     static let station = Look(
-        id: "station", name: "Station", blurb: "Black and white. Deep sky, bright skin, heavy grain.",
+        id: "station", name: "Graphite", blurb: "Black and white. Deep sky, bright skin, heavy grain.",
         soften: 0.00045, exposure: 0.12, wb: [1.0, 1.0, 1.0],
         contrast: 1.2, pivot: 0.19, knee: 0.44, white: 0.92,
         black: [0.0034, 0.0034, 0.0034],
