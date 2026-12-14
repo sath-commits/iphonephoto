@@ -216,8 +216,124 @@ const coast: Look = {
   grain: { amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.3 },
 };
 
+/**
+ * Station. Black and white, tuned by eye (no reference scans yet).
+ * Silver-print contrast, a yellow-filter sky (blue goes darker, skin a touch lighter),
+ * neutral glow instead of red halation, heavier grain.
+ */
+const station: Look = {
+  id: 'station',
+  name: 'Station',
+  blurb: 'Black and white. Deep sky, bright skin, heavy grain.',
+  soften: 0.00045,
+  exposure: 0.12,
+  wb: [1.0, 1.0, 1.0],
+  contrast: 1.2,
+  pivot: 0.19,
+  knee: 0.44,
+  white: 0.92,
+  black: [0.0034, 0.0034, 0.0034],
+  shadowTint: [1.0, 1.0, 1.0],
+  shadowRange: 0.15,
+  highlightTint: [1.012, 1.0, 0.98],
+  saturation: 0.0,
+  density: 0.0,
+  bands: [
+    B(0, 1.0, 1.04), // red
+    B(0, 1.0, 1.08), // orange: skin
+    B(0, 1.0, 1.04), // yellow
+    B(0, 1.0, 0.98), // green
+    B(0, 1.0, 0.9), // aqua
+    B(0, 1.0, 0.8), // blue: darker sky
+    B(0, 1.0, 0.88), // purple
+    B(0, 1.0, 0.98), // magenta
+  ],
+  halation: { amount: 0.3, threshold: 0.6, radius: 0.007, tint: [1.0, 1.0, 1.0] },
+  grain: { amount: 0.04, cells: 2300, chroma: 0.0, shadows: 0.6, highlights: 0.35 },
+};
+
+/**
+ * Garden. Soft film for people, tuned by eye (no reference scans yet).
+ * Low contrast, open shadows, a little bright, skin kept light and unsaturated,
+ * quiet greens and a pale sky.
+ */
+const garden: Look = {
+  id: 'garden',
+  name: 'Garden',
+  blurb: 'Soft and gentle. Kind to faces, quiet greens.',
+  soften: 0.00055,
+  exposure: 0.27,
+  wb: [1.02, 1.0, 0.975],
+  contrast: 1.0,
+  pivot: 0.2,
+  knee: 0.4,
+  white: 0.9,
+  black: [0.006, 0.0054, 0.0054],
+  shadowTint: [1.0, 1.0, 1.01],
+  shadowRange: 0.18,
+  highlightTint: [1.025, 1.0, 0.965],
+  saturation: 0.9,
+  density: 0.04,
+  bands: [
+    B(5, 0.86, 1.0), // red -> softer, less magenta in lips and cheeks
+    B(0, 0.9, 1.04), // orange: skin, lighter and a little less saturated
+    B(-4, 0.88, 1.0), // yellow
+    B(-8, 0.72, 0.98), // green, quiet
+    B(-4, 0.7, 1.02), // aqua
+    B(-10, 0.74, 1.06), // blue -> paler, slightly cyan
+    B(-8, 0.75, 1.0), // purple
+    B(4, 0.85, 1.0), // magenta
+  ],
+  halation: { amount: 0.3, threshold: 0.58, radius: 0.006, tint: [1.0, 0.36, 0.14] },
+  grain: { amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.28 },
+};
+
+/**
+ * Avenue. Night film, tuned by eye (no reference scans yet).
+ * Balanced for warm lamps, so shadows go blue-green while lights stay warm.
+ * Deep blacks, strong red glow around lights, coarse grain.
+ */
+const avenue: Look = {
+  id: 'avenue',
+  name: 'Avenue',
+  blurb: 'Night film. Cool shadows, warm lights that glow.',
+  soften: 0.0005,
+  exposure: 0.1,
+  wb: [0.9, 1.0, 1.15],
+  contrast: 1.2,
+  pivot: 0.18,
+  knee: 0.46,
+  white: 0.94,
+  black: [0.0018, 0.0024, 0.0034],
+  shadowTint: [0.9, 1.0, 1.08],
+  shadowRange: 0.16,
+  highlightTint: [1.05, 1.0, 0.95],
+  saturation: 0.95,
+  density: 0.24,
+  bands: [
+    B(2, 1.04, 1.0), // red
+    B(0, 0.94, 1.0), // orange
+    B(-6, 0.9, 1.0), // yellow
+    B(12, 0.82, 0.96), // green -> teal
+    B(4, 0.95, 1.0), // aqua
+    B(-6, 0.95, 1.0), // blue
+    B(-6, 0.95, 1.0), // purple
+    B(0, 1.05, 1.0), // magenta
+  ],
+  halation: { amount: 0.65, threshold: 0.55, radius: 0.009, tint: [1.0, 0.26, 0.07] },
+  grain: { amount: 0.04, cells: 2400, chroma: 0.35, shadows: 0.7, highlights: 0.25 },
+};
+
+/** The looks the web app offers. */
 export const LOOKS: Look[] = [alpine, riviera, dune, coast];
 
+/**
+ * Every look, including the three the iPhone app adds. They live here so they can
+ * be rendered and tuned with the same scripts (`?look=station`, `npm run tune`),
+ * but the web picker does not show them yet.
+ */
+export const ALL_LOOKS: Look[] = [...LOOKS, station, garden, avenue];
+
 export function lookById(id: string): Look {
-  return LOOKS.find((l) => l.id === id) ?? LOOKS[0];
+  return ALL_LOOKS.find((l) => l.id === id) ?? LOOKS[0];
 }

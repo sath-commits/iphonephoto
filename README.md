@@ -87,7 +87,7 @@ The pipeline also accepts scene-linear float input (`FilmPipeline.setPreviewSour
 
 Code map:
 
-- `src/film/looks.ts`: every constant for the four looks. This is the file to edit when tuning.
+- `src/film/looks.ts`: every constant for every look, including the three that only the iPhone app offers so far. This is the file to edit when tuning.
 - `src/film/shaders.ts`: the four fragment shaders.
 - `src/film/pipeline.ts`: render passes, caching, tile rendering.
 - `src/film/export.ts`, `src/film/jpeg.ts`: tiled export and the streaming JPEG encoder.
@@ -141,9 +141,18 @@ Known limits: exported JPEGs carry no EXIF data, and wide-gamut (Display P3) pho
 
 ## The iPhone app
 
-`ios/` holds a native iPhone app with the same four looks and nothing to set. No sliders, no settings screen.
+`ios/` holds a native iPhone app with seven films and nothing to set. No sliders, no settings screen.
 
-**Camera.** The app opens on the camera, and the viewfinder already shows the film look, so what you see is what you get. The four film names sit under the viewfinder. Tap one, or swipe sideways across the viewfinder, to load a different film. Drag up or down to brighten or darken, tap to focus, tap a lens pill to change lens. The shutter also works from the volume buttons and Camera Control.
+| Film | Character |
+|---|---|
+| Alpine, Riviera, Dune, Coast | The four looks above, tuned against film scans. |
+| Garden | Soft and gentle, for people. Low contrast, open shadows, light skin, quiet greens. |
+| Avenue | Night film. Cool blue-green shadows, warm lights with a red glow, coarse grain. |
+| Station | Black and white. Darker sky, brighter skin, heavy grain. |
+
+Garden, Avenue and Station were tuned by eye on a handful of test photos, with no film scans behind them, so treat them as first drafts. The web picker still shows only the first four.
+
+**Camera.** The app opens on the camera, and the viewfinder already shows the film look, so what you see is what you get. The film names sit on a strip under the viewfinder, and the one in the middle is loaded. Slide the strip, tap a name, or swipe sideways across the viewfinder to load a different film. Drag up or down to brighten or darken, tap to focus, tap a lens pill to change lens. The shutter also works from the volume buttons and Camera Control.
 
 Each shot is saved to Apple Photos as one photo with two layers: the film version you see, and the untouched original underneath. "Revert" in the Photos app brings the original back at any time. Saving a new shot this way needs no confirmation.
 
@@ -165,7 +174,7 @@ The simulator has no camera. There the app uses the newest library photo as a st
 
 The film maths is the web pipeline ported to Core Image with three Metal kernels, working in linear light at 16-bit float.
 
-- `ios/Engine/Look.swift`: the constants for the four looks, copied from `src/film/looks.ts`. Change both together.
+- `ios/Engine/Look.swift`: the constants for the seven films, copied from `src/film/looks.ts`. Change both together.
 - `ios/Engine/FilmKernels.metal`: tone curve, OKLCh hue bands, split toning, halation and grain.
 - `ios/Engine/FilmEngine.swift`: stage order, the halation map, JPEG output.
 - `ios/Negative/Camera.swift`, `FilmFeed.swift`, `CameraView.swift`: capture, the live film viewfinder, the camera screen.
@@ -204,12 +213,13 @@ Each run uses the current time as the build number, so builds never clash. The w
 Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5):
 
 - The project builds.
-- Each of the four looks, rendered natively, matches the web app's render of the same photo: 1.4 to 1.7 levels out of 255 on average, and no region of the frame more than 6 levels off.
+- Each of the first four looks, rendered natively, matches the web app's render of the same photo: 1.4 to 1.7 levels out of 255 on average, and no region of the frame more than 6 levels off.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
 - The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Coast, open one in the viewer, preview it in another film, then undo the batch.
 
 Not tested:
 
+- Garden, Avenue and Station in the app, and the sliding film strip. They were added after the last build check, so this code has not been compiled yet. The same engine test covers the three new films once it runs.
 - Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
 - The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
 - Developing a single photo from the viewer, and its Back to original button.
