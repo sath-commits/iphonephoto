@@ -351,6 +351,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Negative is a camera. It needs the camera to take photos.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Negative saves where each photo was taken with the photo, the way your normal camera does.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Negative develops your photos in place, so it needs to read them and save the film version back to your library. Nothing leaves this phone.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = "NO";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";
 				INFOPLIST_KEY_UILaunchScreen_Generation = "YES";
@@ -375,6 +376,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Negative is a camera. It needs the camera to take photos.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Negative saves where each photo was taken with the photo, the way your normal camera does.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Negative develops your photos in place, so it needs to read them and save the film version back to your library. Nothing leaves this phone.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = "NO";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES";
 				INFOPLIST_KEY_UILaunchScreen_Generation = "YES";
