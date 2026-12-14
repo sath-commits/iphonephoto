@@ -292,42 +292,108 @@ struct CameraView: View {
     }
 }
 
-/// The four films by name. The loaded one is lit. Used on the camera and in the photo viewer.
+/// The films by name, on a strip that slides sideways. The film resting in the
+/// middle is the loaded one, so sliding the strip changes film, and so does
+/// tapping a name. Used on the camera and in the photo viewer.
 struct FilmStrip: View {
     @EnvironmentObject private var lab: Lab
     /// The film to show as chosen. Defaults to the loaded film.
     var chosen: String?
-    /// What a tap does. Defaults to loading that film.
+    /// What choosing a film does. Defaults to loading it.
     var onChoose: ((Look) -> Void)?
     /// Start of each button's test name, so two strips on screen can be told apart.
     var testName = "film"
 
+    /// The film resting in the middle of the strip.
+    @State private var centred: String?
+    /// True while the strip moves on its own to catch up with a film chosen
+    /// somewhere else. The films it passes on the way are not choices.
+    @State private var catchingUp = false
+    @State private var catchUpID = 0
+
+    private static let itemWidth: CGFloat = 88
+
+    private var current: String { chosen ?? lab.lookID }
+
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Look.all) { look in
-                let on = (chosen ?? lab.lookID) == look.id
-                Button {
-                    if let onChoose { onChoose(look) } else { lab.lookID = look.id }
-                } label: {
-                    VStack(spacing: 5) {
-                        Text(look.name)
-                            .font(.system(size: 17, weight: .semibold, design: .serif))
-                            .foregroundStyle(on ? Theme.accent : Theme.muted)
-                        Circle()
-                            .fill(on ? Theme.accent : .clear)
-                            .frame(width: 4, height: 4)
+        GeometryReader { geo in
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(Look.all) { look in
+                        item(look)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("\(testName)-\(look.id)")
-                .accessibilityLabel("\(look.name). \(look.blurb)")
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $centred, anchor: .center)
+            // Room at both ends, so the first and last film can reach the middle.
+            .contentMargins(.horizontal, max(0, (geo.size.width - Self.itemWidth) / 2), for: .scrollContent)
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.16),
+                        .init(color: .black, location: 0.84),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .leading, endPoint: .trailing)
             }
         }
-        .padding(.horizontal, 8)
-        .animation(.easeOut(duration: 0.15), value: chosen ?? lab.lookID)
+        .frame(height: 50)
+        .onAppear { centred = current }
+        .onChange(of: centred) { _, id in
+            guard !catchingUp, let id, id != current,
+                  let look = Look.all.first(where: { $0.id == id }) else { return }
+            choose(look)
+        }
+        .onChange(of: current) { _, id in
+            guard id != centred else { return }
+            catchUpID += 1
+            let turn = catchUpID
+            catchingUp = true
+            withAnimation(.easeOut(duration: 0.25)) { centred = id }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                guard turn == catchUpID else { return }
+                catchingUp = false
+            }
+        }
+    }
+
+    private func item(_ look: Look) -> some View {
+        let on = current == look.id
+        return Button {
+            choose(look)
+        } label: {
+            VStack(spacing: 5) {
+                Text(look.name)
+                    .font(.system(size: 17, weight: .semibold, design: .serif))
+                    .foregroundStyle(on ? Theme.accent : Theme.muted)
+                    .lineLimit(1)
+                Circle()
+                    .fill(on ? Theme.accent : .clear)
+                    .frame(width: 4, height: 4)
+            }
+            .frame(width: Self.itemWidth, height: 50)
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.15), value: on)
+        }
+        .buttonStyle(.plain)
+        .id(look.id)
+        .accessibilityIdentifier("\(testName)-\(look.id)")
+        .accessibilityLabel("\(look.name). \(look.blurb)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func choose(_ look: Look) {
+        if let onChoose {
+            onChoose(look)
+            UISelectionFeedbackGenerator().selectionChanged()
+        } else {
+            // The camera gives its own tick when the loaded film changes.
+            lab.lookID = look.id
+        }
     }
 }
 

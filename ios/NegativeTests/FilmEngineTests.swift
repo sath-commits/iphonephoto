@@ -44,6 +44,31 @@ final class FilmEngineTests: XCTestCase {
         return (sum / count, worst)
     }
 
+    /// The worst per-channel difference once both images are averaged over a
+    /// 12 by 8 grid of regions. The regions are averaged from the fine grid here.
+    /// Asking Core Graphics for a 12 by 8 picture samples too few pixels, so a
+    /// film with coarse grain read as up to 8 levels off when the real gap was 2.
+    private func worstRegion(_ a: CGImage, _ b: CGImage) -> Double {
+        let width = 96, height = 64, block = 8
+        let pa = grid(a, width: width, height: height), pb = grid(b, width: width, height: height)
+        var worst = 0.0
+        for by in 0..<(height / block) {
+            for bx in 0..<(width / block) {
+                for c in 0..<3 {
+                    var sum = 0.0
+                    for y in 0..<block {
+                        for x in 0..<block {
+                            let i = ((by * block + y) * width + bx * block + x) * 4 + c
+                            sum += Double(pa[i]) - Double(pb[i])
+                        }
+                    }
+                    worst = max(worst, abs(sum) / Double(block * block))
+                }
+            }
+        }
+        return worst
+    }
+
     /// Saves a picture next to the build log when the workflow asks for it.
     private func keep(_ image: CGImage, as name: String) {
         guard let dir = ProcessInfo.processInfo.environment["NEG_OUT"],
@@ -59,10 +84,10 @@ final class FilmEngineTests: XCTestCase {
             let reference = try XCTUnwrap(engine.cgImage(try fixture("ref-\(look.id)")))
             // Overall colour and tone, then a coarse pass that would catch one area going wrong.
             let fine = difference(film, reference)
-            let coarse = difference(film, reference, width: 12, height: 8)
-            print(String(format: "LOOKDIFF %@ mean=%.2f coarse-worst=%.1f", look.id, fine.mean, coarse.worst))
+            let region = worstRegion(film, reference)
+            print(String(format: "LOOKDIFF %@ mean=%.2f region-worst=%.1f", look.id, fine.mean, region))
             XCTAssertLessThan(fine.mean, 2.5, "\(look.name) drifted from the web app")
-            XCTAssertLessThan(coarse.worst, 8, "\(look.name) has a region far from the web app")
+            XCTAssertLessThan(region, 6, "\(look.name) has a region far from the web app")
         }
     }
 

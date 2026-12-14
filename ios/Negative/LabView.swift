@@ -225,14 +225,28 @@ private struct Dock: View {
     var body: some View {
         VStack(spacing: 12) {
             StatusLine()
-            HStack(spacing: 8) {
-                ForEach(Look.all) { look in
-                    FilmChip(look: look)
+                .padding(.horizontal, 14)
+            // Four and a half films fit, so the row shows there are more to the side.
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Look.all) { look in
+                            FilmChip(look: look)
+                                .containerRelativeFrame(.horizontal, count: 9, span: 2, spacing: 8)
+                                .id(look.id)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .contentMargins(.horizontal, 14, for: .scrollContent)
+                .onAppear { proxy.scrollTo(lab.lookID, anchor: .center) }
+                .onChange(of: lab.lookID) { _, id in
+                    withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
                 }
             }
             DevelopButton()
+                .padding(.horizontal, 14)
         }
-        .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 10)
         .background(Theme.panel.ignoresSafeArea(edges: .bottom))

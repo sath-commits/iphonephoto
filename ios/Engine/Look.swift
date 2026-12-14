@@ -68,7 +68,7 @@ struct Look: Identifiable {
 extension Look {
     /// Muted mountain and forest film. Olive greens, pale cyan skies, cream highlights.
     static let alpine = Look(
-        id: "alpine", name: "Alpine", blurb: "Muted mountain film. Olive greens, pale cyan sky.",
+        id: "alpine", name: "Moss", blurb: "Muted mountain film. Olive greens, pale cyan sky.",
         soften: 0.00055, exposure: 0.15, wb: [1.04, 1.0, 0.93],
         contrast: 1.1, pivot: 0.2, knee: 0.42, white: 0.86,
         black: [0.0098, 0.0072, 0.0062],
@@ -84,7 +84,7 @@ extension Look {
 
     /// Vivid lake film. Turquoise sky and water, golden greens, true blacks.
     static let riviera = Look(
-        id: "riviera", name: "Riviera", blurb: "Vivid lake film. Turquoise water, golden greens.",
+        id: "riviera", name: "Lagoon", blurb: "Vivid lake film. Turquoise water, golden greens.",
         soften: 0.0005, exposure: 0.0, wb: [1.0, 1.0, 1.0],
         contrast: 1.24, pivot: 0.2, knee: 0.45, white: 0.95,
         black: [0.0012, 0.0012, 0.0014],
@@ -100,7 +100,7 @@ extension Look {
 
     /// Golden and earthy. Heavy warm balance, brown shadows, matte whites.
     static let dune = Look(
-        id: "dune", name: "Dune", blurb: "Golden and earthy. Brown shadows, matte whites.",
+        id: "dune", name: "Ochre", blurb: "Golden and earthy. Brown shadows, matte whites.",
         soften: 0.0004, exposure: 0.1, wb: [1.17, 0.975, 0.76],
         contrast: 1.2, pivot: 0.2, knee: 0.36, white: 0.76,
         black: [0.0022, 0.001, 0.0004],
@@ -114,9 +114,9 @@ extension Look {
         halation: .init(amount: 0.25, threshold: 0.5, radius: 0.007, tint: [1.0, 0.42, 0.14]),
         grain: .init(amount: 0.02, cells: 2800, chroma: 0.2, shadows: 0.4, highlights: 0.2))
 
-    /// Sun-bleached seaside. Dusty teal sky, ochre, peach whites that never hit pure white.
+    /// Sun-bleached seaside. Dusty teal sky, sand, peach whites that never hit pure white.
     static let coast = Look(
-        id: "coast", name: "Coast", blurb: "Sun-bleached seaside. Dusty teal, ochre, peach whites.",
+        id: "coast", name: "Salt", blurb: "Sun-bleached seaside. Dusty teal, sand, peach whites.",
         soften: 0.00045, exposure: 0.25, wb: [1.03, 1.0, 0.95],
         contrast: 1.12, pivot: 0.2, knee: 0.34, white: 0.7,
         black: [0.005, 0.0026, 0.0012],
@@ -130,7 +130,60 @@ extension Look {
         halation: .init(amount: 0.3, threshold: 0.5, radius: 0.006, tint: [1.0, 0.36, 0.12]),
         grain: .init(amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.3))
 
-    static let all: [Look] = [.alpine, .riviera, .dune, .coast]
+    /// Soft film for people. Low contrast, open shadows, light skin, quiet greens.
+    /// Tuned by eye, not against scans.
+    static let garden = Look(
+        id: "garden", name: "Linen", blurb: "Soft and gentle. Kind to faces, quiet greens.",
+        soften: 0.00055, exposure: 0.27, wb: [1.02, 1.0, 0.975],
+        contrast: 1.0, pivot: 0.2, knee: 0.4, white: 0.9,
+        black: [0.006, 0.0054, 0.0054],
+        shadowTint: [1.0, 1.0, 1.01], shadowRange: 0.18,
+        highlightTint: [1.025, 1.0, 0.965],
+        saturation: 0.9, density: 0.04,
+        bands: [
+            Band(5, 0.86, 1.0), Band(0, 0.9, 1.04), Band(-4, 0.88, 1.0), Band(-8, 0.72, 0.98),
+            Band(-4, 0.7, 1.02), Band(-10, 0.74, 1.06), Band(-8, 0.75, 1.0), Band(4, 0.85, 1.0),
+        ],
+        halation: .init(amount: 0.3, threshold: 0.58, radius: 0.006, tint: [1.0, 0.36, 0.14]),
+        grain: .init(amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.28))
+
+    /// Night film. Balanced for warm lamps, so shadows go blue-green while lights
+    /// stay warm and glow red. Tuned by eye, not against scans.
+    static let avenue = Look(
+        id: "avenue", name: "Ember", blurb: "Night film. Cool shadows, warm lights that glow.",
+        soften: 0.0005, exposure: 0.1, wb: [0.9, 1.0, 1.15],
+        contrast: 1.2, pivot: 0.18, knee: 0.46, white: 0.94,
+        black: [0.0018, 0.0024, 0.0034],
+        shadowTint: [0.9, 1.0, 1.08], shadowRange: 0.16,
+        highlightTint: [1.05, 1.0, 0.95],
+        saturation: 0.95, density: 0.24,
+        bands: [
+            Band(2, 1.04, 1.0), Band(0, 0.94, 1.0), Band(-6, 0.9, 1.0), Band(12, 0.82, 0.96),
+            Band(4, 0.95, 1.0), Band(-6, 0.95, 1.0), Band(-6, 0.95, 1.0), Band(0, 1.05, 1.0),
+        ],
+        halation: .init(amount: 0.65, threshold: 0.55, radius: 0.009, tint: [1.0, 0.26, 0.07]),
+        grain: .init(amount: 0.04, cells: 2400, chroma: 0.35, shadows: 0.7, highlights: 0.25))
+
+    /// Black and white. The band lightness acts like a colour filter over the lens:
+    /// blue sky goes darker, skin a little brighter. Tuned by eye, not against scans.
+    static let station = Look(
+        id: "station", name: "Graphite", blurb: "Black and white. Deep sky, bright skin, heavy grain.",
+        soften: 0.00045, exposure: 0.12, wb: [1.0, 1.0, 1.0],
+        contrast: 1.2, pivot: 0.19, knee: 0.44, white: 0.92,
+        black: [0.0034, 0.0034, 0.0034],
+        shadowTint: [1.0, 1.0, 1.0], shadowRange: 0.15,
+        highlightTint: [1.012, 1.0, 0.98],
+        saturation: 0.0, density: 0.0,
+        bands: [
+            Band(0, 1.0, 1.04), Band(0, 1.0, 1.08), Band(0, 1.0, 1.04), Band(0, 1.0, 0.98),
+            Band(0, 1.0, 0.9), Band(0, 1.0, 0.8), Band(0, 1.0, 0.88), Band(0, 1.0, 0.98),
+        ],
+        halation: .init(amount: 0.3, threshold: 0.6, radius: 0.007, tint: [1.0, 1.0, 1.0]),
+        grain: .init(amount: 0.04, cells: 2300, chroma: 0.0, shadows: 0.6, highlights: 0.35))
+
+    /// In the order they appear in the app: the four tuned against film scans,
+    /// then the three tuned by eye.
+    static let all: [Look] = [.alpine, .riviera, .dune, .coast, .garden, .avenue, .station]
 
     static func named(_ id: String) -> Look {
         all.first { $0.id == id } ?? .alpine

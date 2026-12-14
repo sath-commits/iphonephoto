@@ -1,6 +1,6 @@
 import { decodeFile, downscale } from './film/decode';
 import { cropRect, exportJpeg, type ExportOptions, type ExportResult } from './film/export';
-import { LOOKS, lookById, type Look } from './film/looks';
+import { ALL_LOOKS, LOOKS, lookById, type Look } from './film/looks';
 import { ALL_STAGES, DEFAULT_ADJUST, FilmPipeline, type Adjust, type RenderSettings, type Stages } from './film/pipeline';
 import { fitsInZip, zipStore } from './zip';
 
@@ -1117,7 +1117,7 @@ updateExportButtons();
 /** Used by scripts/tune.cjs and the checks. Not part of the UI. */
 const hook = {
   state,
-  looks: LOOKS,
+  looks: ALL_LOOKS,
   pipeline,
   items,
   /** Replace whatever is open with this one photo. */
