@@ -215,13 +215,16 @@ Each run uses the current time as the build number, so builds never clash. The w
 Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5):
 
 - The project builds.
-- Each of the first four looks, rendered natively, matches the web app's render of the same photo: 1.4 to 1.7 levels out of 255 on average, and no region of the frame more than 6 levels off.
+- Each of the seven films, rendered natively, matches the web app's render of the same photo: 1.4 to 1.8 levels out of 255 on average.
+- The sliding film strip and the scrolling film row, seen in the simulator screenshots: the loaded film sits in the middle, and tapping a name moves the strip.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
 - The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Salt, open one in the viewer, preview it in another film, then undo the batch.
 
 Not tested:
 
-- Linen, Ember and Graphite in the app, and the sliding film strip. They were added after the last build check, so this code has not been compiled yet. The same engine test covers the three new films once it runs.
+- The per-region colour check in its current form. The old version read coarse grain as a colour difference and failed Ember at exactly its limit of 8 levels, while averaging the saved renders properly gives 1 to 2.3 levels for every film. The check now averages properly, with a limit of 6, and has not been run since.
+- The new film names on screen. The last build check ran just before the rename, which only changes text.
+- Sliding the strip with a finger. The simulator run only tapped names.
 - Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
 - The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
 - Developing a single photo from the viewer, and its Back to original button.
