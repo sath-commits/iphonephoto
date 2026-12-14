@@ -1,0 +1,147 @@
+name: iOS TestFlight
+
+# Builds the iPhone app, signs it and uploads it to TestFlight.
+# Runs only when started by hand (Actions tab, "Run workflow"). Nothing else starts it.
+#
+# Signing uses Apple's cloud-managed certificate through an App Store Connect
+# API key, so no certificate or profile is stored here or on a Mac.
+# Needs four repository secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID.
+# The README says where each one comes from.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  testflight:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets
+        id: secrets
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Missing repository secrets:$missing. The app will be built, but it cannot be uploaded."
+          fi
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          # Build numbers must go up with every upload. The time does that.
+          echo "BUILD=$(date -u +%y%m%d%H%M)" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$RUNNER_TEMP/Negative.xcarchive" >> "$GITHUB_ENV"
+
+      - name: Metal toolchain
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+
+      # Built without signing. Signing happens once, at export, with the App Store
+      # certificate. That way no development certificate or registered device is needed.
+      - name: Build for iPhone
+        run: |
+          xcodebuild archive \
+            -project ios/Negative.xcodeproj -scheme Negative -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+            CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | { grep -E "error:|\*\* ARCHIVE" || true; }
+
+      - name: Stop here if secrets are missing
+        if: steps.secrets.outputs.missing != ''
+        run: |
+          echo "::error::The app built, but these repository secrets are missing:${{ steps.secrets.outputs.missing }}. Add them under Settings > Secrets and variables > Actions, then run this again."
+          exit 1
+
+      - name: Prepare the App Store Connect key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          KEY="$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          text="$ASC_KEY_P8"
+          # Accept the key as plain text or as base64 of the file.
+          if ! printf '%s' "$text" | grep -q "BEGIN"; then
+            decoded=$(printf '%s' "$text" | tr -d ' \n\r\t' | base64 --decode 2>/dev/null || true)
+            if printf '%s' "$decoded" | grep -q "BEGIN"; then text="$decoded"; fi
+          fi
+          # A paste can lose its line breaks. Rebuild the file in the shape openssl expects.
+          body=$(printf '%s' "$text" | sed -E 's/-----[A-Z ]+-----//g' | tr -d ' \n\r\t')
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$body" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$KEY"
+          if ! openssl pkey -in "$KEY" -noout 2>/dev/null; then
+            echo "::error::ASC_KEY_P8 is not a valid key. It should be the whole text of the .p8 file, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----."
+            exit 1
+          fi
+          echo "KEY=$KEY" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$RUNNER_TEMP/export.plist"
+
+      - name: Sign and upload to TestFlight
+        id: upload
+        continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 \
+            | sed -E 's/(Apple (Distribution|Development)): [^"]*/\1: (hidden)/g'
+
+      # Only if the step above failed: build again with signing switched on, then upload.
+      # This path needs at least one device registered on the developer account.
+      - name: Second try, signing during the build
+        if: steps.upload.outcome == 'failure'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          rm -rf "$ARCHIVE" "$RUNNER_TEMP/export"
+          xcodebuild archive \
+            -project ios/Negative.xcodeproj -scheme Negative -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" 2>&1 \
+            | { grep -E "error:|\*\* ARCHIVE" || true; }
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 \
+            | sed -E 's/(Apple (Distribution|Development)): [^"]*/\1: (hidden)/g'
+
+      - name: Say what happened
+        run: |
+          echo "Build 1.0 ($BUILD) was uploaded. It shows up in TestFlight after Apple finishes processing it, usually 5 to 15 minutes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

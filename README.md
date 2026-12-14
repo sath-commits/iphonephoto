@@ -175,6 +175,30 @@ The film maths is the web pipeline ported to Core Image with three Metal kernels
 
 `.github/workflows/ios.yml` builds the app and runs the tests on a macOS runner. It runs only when someone starts it by hand from the Actions tab. It does not release anything.
 
+### Get it on your phone without a Mac (TestFlight)
+
+`.github/workflows/ios-testflight.yml` builds the app on a macOS runner, signs it, and uploads it to TestFlight. It also runs only when started by hand: Actions tab, "iOS TestFlight", "Run workflow". A run takes roughly 10 to 15 minutes, and Apple then takes 5 to 15 more to process the build before it appears in the TestFlight app.
+
+It signs with Apple's cloud-managed certificate through an App Store Connect API key, so there is no certificate to create or store. One-time setup, all of it in a browser:
+
+1. **Register the app's ID.** developer.apple.com/account, then Certificates, IDs & Profiles, Identifiers, "+". Choose App IDs, then App. Description: Negative. Bundle ID: Explicit, `com.sathcommits.negative`.
+2. **Create the app record.** appstoreconnect.apple.com, Apps, "+", New App. Platform iOS, pick the bundle ID from step 1, any SKU. The name has to be unique on the App Store, so plain "Negative" will likely be taken. Pick anything for now; it can change later, and the name under the icon stays "Negative".
+3. **Create an API key.** App Store Connect, Users and Access, Integrations, App Store Connect API, Team Keys, "+". Access: Admin (cloud signing needs it). Note the Issuer ID at the top of the page and the new key's Key ID, and download the `.p8` file. It can be downloaded only once.
+4. **Find your Team ID.** developer.apple.com/account, Membership details.
+5. **Add four secrets to this repo.** Settings, Secrets and variables, Actions, New repository secret:
+
+   | Secret | Value |
+   |---|---|
+   | `ASC_KEY_ID` | The Key ID from step 3 |
+   | `ASC_ISSUER_ID` | The Issuer ID from step 3 |
+   | `ASC_KEY_P8` | The whole text of the `.p8` file, including the BEGIN and END lines |
+   | `APPLE_TEAM_ID` | The Team ID from step 4 |
+
+6. **Run the workflow.** If secrets are missing it still builds the app, then stops and names the ones it needs.
+7. **After the first upload,** in App Store Connect open the app, TestFlight, Internal Testing, create a group and add yourself. Install the TestFlight app on the phone. Later builds reach that group on their own.
+
+Each run uses the current time as the build number, so builds never clash. The workflow log is public because the repo is; signing identities are masked in it. This workflow has not been run yet, so the first run is its test.
+
 ### What has and hasn't been tested
 
 Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5):
