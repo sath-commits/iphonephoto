@@ -130,6 +130,23 @@ extension Look {
         halation: .init(amount: 0.3, threshold: 0.5, radius: 0.006, tint: [1.0, 0.36, 0.12]),
         grain: .init(amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.3))
 
+    /// Bright safari film, tuned to a set of film scans of open grassland in daylight.
+    /// Light sky that leans cyan, vivid yellow-green grass, warm red earth, visible grain.
+    static let acacia = Look(
+        id: "acacia", name: "Acacia", blurb: "Bright safari film. Lime grass, light cyan sky, red earth.",
+        soften: 0.0005, exposure: 0.28, wb: [1.02, 1.0, 0.97],
+        contrast: 1.08, pivot: 0.2, knee: 0.44, white: 0.93,
+        black: [0.0036, 0.004, 0.0046],
+        shadowTint: [0.98, 1.0, 1.02], shadowRange: 0.16,
+        highlightTint: [1.02, 1.0, 0.97],
+        saturation: 1.0, density: 0.1,
+        bands: [
+            Band(4, 1.1, 1.0), Band(0, 1.12, 1.02), Band(2, 1.2, 1.03), Band(-4, 1.42, 1.1),
+            Band(-2, 0.9, 1.06), Band(-16, 0.54, 1.16), Band(-10, 0.7, 1.05), Band(0, 0.95, 1.0),
+        ],
+        halation: .init(amount: 0.3, threshold: 0.6, radius: 0.006, tint: [1.0, 0.34, 0.1]),
+        grain: .init(amount: 0.038, cells: 2300, chroma: 0.45, shadows: 0.55, highlights: 0.4))
+
     /// Soft film for people. Low contrast, open shadows, light skin, quiet greens.
     /// Tuned by eye, not against scans.
     static let garden = Look(
@@ -181,9 +198,9 @@ extension Look {
         halation: .init(amount: 0.3, threshold: 0.6, radius: 0.007, tint: [1.0, 1.0, 1.0]),
         grain: .init(amount: 0.04, cells: 2300, chroma: 0.0, shadows: 0.6, highlights: 0.35))
 
-    /// In the order they appear in the app: the four tuned against film scans,
+    /// In the order they appear in the app: the five tuned against film scans,
     /// then the three tuned by eye.
-    static let all: [Look] = [.alpine, .riviera, .dune, .coast, .garden, .avenue, .station]
+    static let all: [Look] = [.alpine, .riviera, .dune, .coast, .acacia, .garden, .avenue, .station]
 
     static func named(_ id: String) -> Look {
         all.first { $0.id == id } ?? .alpine

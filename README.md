@@ -143,16 +143,17 @@ Known limits: exported JPEGs carry no EXIF data, and wide-gamut (Display P3) pho
 
 ## The iPhone app
 
-`ios/` holds a native iPhone app with seven films and nothing to set. No sliders, no settings screen.
+`ios/` holds a native iPhone app with eight films and nothing to set. No sliders, no settings screen.
 
 | Film | Character |
 |---|---|
 | Moss, Lagoon, Ochre, Salt | The four looks above, tuned against film scans. |
+| Acacia | Bright safari film. Light sky that leans cyan, vivid yellow-green grass, red earth, grain you can see. Tuned against ten safari film scans. |
 | Linen | Soft and gentle, for people. Low contrast, open shadows, light skin, quiet greens. |
 | Ember | Night film. Cool blue-green shadows, warm lights with a red glow, coarse grain. |
 | Graphite | Black and white. Darker sky, brighter skin, heavy grain. |
 
-Linen, Ember and Graphite were tuned by eye on a handful of test photos, with no film scans behind them, so treat them as first drafts. The web picker still shows only the first four.
+Linen, Ember and Graphite were tuned by eye on a handful of test photos, with no film scans behind them, so treat them as first drafts. Acacia has scans behind it, but no phone photos of the same scenes, so it was matched on stand-in photos and is a first draft too. The web picker still shows only the first four.
 
 **Camera.** The app opens on the camera, and the viewfinder already shows the film look, so what you see is what you get. The film names sit on a strip under the viewfinder, and the one in the middle is loaded. Slide the strip, tap a name, or swipe sideways across the viewfinder to load a different film. Drag up or down to brighten or darken, tap to focus, tap a lens pill to change lens. The shutter also works from the volume buttons and Camera Control.
 
@@ -176,7 +177,7 @@ The simulator has no camera. There the app uses the newest library photo as a st
 
 The film maths is the web pipeline ported to Core Image with three Metal kernels, working in linear light at 16-bit float.
 
-- `ios/Engine/Look.swift`: the constants for the seven films, copied from `src/film/looks.ts`. Change both together.
+- `ios/Engine/Look.swift`: the constants for the eight films, copied from `src/film/looks.ts`. Change both together.
 - `ios/Engine/FilmKernels.metal`: tone curve, OKLCh hue bands, split toning, halation and grain.
 - `ios/Engine/FilmEngine.swift`: stage order, the halation map, JPEG output.
 - `ios/Negative/Camera.swift`, `FilmFeed.swift`, `CameraView.swift`: capture, the live film viewfinder, the camera screen.
@@ -222,6 +223,7 @@ Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5)
 
 Not tested:
 
+- Acacia in the app. It was added after the last build check, so it has not been compiled or compared with the web render.
 - The per-region colour check in its current form. The old version read coarse grain as a colour difference and failed Ember at exactly its limit of 8 levels, while averaging the saved renders properly gives 1 to 2.3 levels for every film. The check now averages properly, with a limit of 6, and has not been run since.
 - The new film names on screen. The last build check ran just before the rename, which only changes text.
 - Sliding the strip with a finger. The simulator run only tapped names.

@@ -324,15 +324,51 @@ const avenue: Look = {
   grain: { amount: 0.04, cells: 2400, chroma: 0.35, shadows: 0.7, highlights: 0.25 },
 };
 
+/**
+ * Acacia. Tuned to a set of safari film scans: bright open grassland in daylight.
+ * Light, airy sky that leans cyan, vivid yellow-green grass, warm red earth,
+ * and grain you can see in the sky.
+ */
+const acacia: Look = {
+  id: 'acacia',
+  name: 'Acacia',
+  blurb: 'Bright safari film. Lime grass, light cyan sky, red earth.',
+  soften: 0.0005,
+  exposure: 0.28,
+  wb: [1.02, 1.0, 0.97],
+  contrast: 1.08,
+  pivot: 0.2,
+  knee: 0.44,
+  white: 0.93,
+  black: [0.0036, 0.004, 0.0046],
+  shadowTint: [0.98, 1.0, 1.02],
+  shadowRange: 0.16,
+  highlightTint: [1.02, 1.0, 0.97],
+  saturation: 1.0,
+  density: 0.1,
+  bands: [
+    B(4, 1.1, 1.0), // red -> a little toward orange: earth, giraffe
+    B(0, 1.12, 1.02), // orange
+    B(2, 1.2, 1.03), // yellow: dry grass stays golden but richer
+    B(-4, 1.42, 1.1), // green -> yellow-green, much more saturated, brighter
+    B(-2, 0.9, 1.06), // aqua
+    B(-16, 0.54, 1.16), // blue -> lighter, toward cyan, less saturated
+    B(-10, 0.7, 1.05), // purple
+    B(0, 0.95, 1.0), // magenta
+  ],
+  halation: { amount: 0.3, threshold: 0.6, radius: 0.006, tint: [1.0, 0.34, 0.1] },
+  grain: { amount: 0.038, cells: 2300, chroma: 0.45, shadows: 0.55, highlights: 0.4 },
+};
+
 /** The looks the web app offers. */
 export const LOOKS: Look[] = [alpine, riviera, dune, coast];
 
 /**
- * Every look, including the three the iPhone app adds. They live here so they can
+ * Every look, including the ones only the iPhone app offers. They live here so they can
  * be rendered and tuned with the same scripts (`?look=station`, `npm run tune`),
  * but the web picker does not show them yet.
  */
-export const ALL_LOOKS: Look[] = [...LOOKS, station, garden, avenue];
+export const ALL_LOOKS: Look[] = [...LOOKS, station, garden, avenue, acacia];
 
 export function lookById(id: string): Look {
   return ALL_LOOKS.find((l) => l.id === id) ?? LOOKS[0];
