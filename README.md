@@ -228,18 +228,16 @@ Each run uses the current time as the build number, so builds never clash. The w
 Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5):
 
 - The project builds.
-- Each of the seven films, rendered natively, matches the web app's render of the same photo: 1.4 to 1.8 levels out of 255 on average. That was before the film rework listed under "Not tested".
+- Each of the eight films, rendered natively, matches the web app's render of the same photo: 1.5 to 1.9 levels out of 255 on average, and no region of the picture more than 4.6 levels off. This covers the reworked films, the colour-keeping highlight curve, halation from light sources only, and bloom.
+- Lamp light: a warm lamp cast in a dim room is half corrected, daylight and photos with no exposure data are left alone, only lamp-coloured casts are touched, and the correction changes the developed photo.
 - The sliding film strip and the scrolling film row, seen in the simulator screenshots: the loaded film sits in the middle, and tapping a name moves the strip.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
 - The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Salt, open one in the viewer, preview it in another film, then undo the batch.
 
 Not tested:
 
-- The film rework after the first photos from a real phone: lamp light correction, halation from light sources only, pale colours kept, the colour-keeping highlight curve, bloom, and the retuned films. All of it is checked in the web app, and the iPhone code is written to match, but none of the new Swift or Metal has been compiled or run. The test references (`ref-<look>.jpg`) are already the new web renders, so the next build check compares against them.
-- Acacia in the app. It was added after the last build check, so it has not been compiled or compared with the web render.
-- The per-region colour check in its current form. The old version read coarse grain as a colour difference and failed Ember at exactly its limit of 8 levels, while averaging the saved renders properly gives 1 to 2.3 levels for every film. The check now averages properly, with a limit of 6, and has not been run since.
-- The new film names on screen. The last build check ran just before the rename, which only changes text.
 - Sliding the strip with a finger. The simulator run only tapped names.
+- Lamp light on a real phone: whether the viewfinder eases into the correction smoothly, and how it looks on real lamp-lit rooms beyond the one test photo.
 - Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
 - The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
 - Developing a single photo from the viewer, and its Back to original button.
