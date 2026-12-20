@@ -182,7 +182,9 @@ Each shot is saved to Apple Photos as one photo with two layers: the film versio
 
 That plain picture is what the film is developed from, and it is also what is saved as the original underneath, so developing the same shot again later in a different film starts from the same place.
 
-The raw route is checked on every shot. If the phone has no ProRAW, the raw file doesn't arrive, it won't decode, or its picture doesn't line up with the phone's photo, the app quietly uses the phone's photo instead. After two misses in a row it stops asking for raw until the app is restarted. Each saved photo carries a short note in its EXIF comment saying which route it took.
+The raw route is checked on every shot. If the phone has no ProRAW, the raw file doesn't arrive, it won't decode, or its picture doesn't line up with the phone's photo, the app quietly uses the phone's photo instead. After two misses in a row it stops asking for raw until the app is restarted or the camera is flipped. A small RAW mark in the corner of the viewfinder shows while shots are being made this way, and goes when they aren't. Each saved photo carries a short note in its EXIF comment saying which route it took and how long the scan took.
+
+The films soften a picture slightly to take the edge off phone sharpening. A scan was never sharpened, so it gets less of that (0.4 of it). The scan's file is marked as one in its metadata, so the lab does the same when it develops that shot again.
 
 **Your photos.** The thumbnail beside the shutter opens a contact sheet of your library, grouped by day. Photos added since you last developed are ticked for you. Pick a film, tap Develop, and the ticked photos are developed in place, again with the original kept underneath. Photos asks once per batch before it lets an app change existing photos. That prompt belongs to iOS and can't be removed. Undo puts the whole batch back.
 
@@ -251,6 +253,7 @@ Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5)
 - The sliding film strip and the scrolling film row, seen in the simulator screenshots: the loaded film sits in the middle, and tapping a name moves the strip.
 - The raw route, on one real iPhone 12 Pro raw file read by Apple's own decoder in the simulator: the file's sideways preview is turned upright, the scan is trusted as the same scene as the phone's picture (likeness 0.93), it comes out within 7% of the phone's overall brightness, it is trimmed to 3:2, written as HEIC, and developed. The same run saved the scan and the films made from it, which were looked at next to the phone's picture.
 - The raw route's sums on made-up scenes: exposure follows the subject when the phone has darkened the sky, a different scene or a blank decode is not trusted, a hazy frame is stretched and a bright sky gets a long shoulder, and the highlight curve never clips or turns back.
+- A scan's file carries its mark through being written and read back, which is how the lab knows to soften it less.
 - The 3:2 viewfinder, seen in the simulator screenshots.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
 - The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Salt, open one in the viewer, preview it in another film, then undo the batch.

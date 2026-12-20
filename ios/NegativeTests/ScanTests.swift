@@ -122,6 +122,18 @@ final class ScanTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(out.last), 1, accuracy: 0.01)
     }
 
+    /// A scan says so in its file, which is how the lab later knows to soften it less.
+    func testAScanIsMarkedInItsFile() throws {
+        let picture = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 48))
+        XCTAssertFalse(Scan.made(picture.properties))
+        let scan = picture.settingProperties(Scan.marked([:]))
+        XCTAssertTrue(Scan.made(scan.properties))
+        let file = try XCTUnwrap(engine.fileData(scan))
+        let back = try XCTUnwrap(CIImage(data: file.data))
+        print("RAWSCAN mark kept in a \(file.type) file: \(Scan.made(back.properties))")
+        XCTAssertTrue(Scan.made(back.properties), "the mark was lost when the scan was written as \(file.type)")
+    }
+
     func testFilmFrameIsThreeByTwo() {
         let landscape = Frame.crop(CIImage(color: .gray).cropped(to: CGRect(x: 10, y: 20, width: 4032, height: 3024)))
         XCTAssertEqual(landscape.extent, CGRect(x: 0, y: 0, width: 4032, height: 2688))

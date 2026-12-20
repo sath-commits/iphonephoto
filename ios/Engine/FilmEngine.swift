@@ -49,9 +49,10 @@ final class FilmEngine {
     ///   - draft: Skips the softening blur. For the live viewfinder, where frames are
     ///     small enough that it wouldn't show and every pass costs frame rate.
     ///   - balance: The photo's own colour correction, from `Balance`. Goes in ahead of the film.
+    ///   - soften: How much of the look's softening to apply. Less than 1 for pictures that were never sharpened.
     func develop(
         _ source: CIImage, look: Look, adjust: Adjust = Adjust(), seed: UInt32 = 17, draft: Bool = false,
-        balance: SIMD3<Float> = Balance.none
+        balance: SIMD3<Float> = Balance.none, soften: Float = 1
     ) -> CIImage {
         let placed = source.extent
         guard !placed.isInfinite, placed.width >= 1, placed.height >= 1 else { return source }
@@ -64,7 +65,7 @@ final class FilmEngine {
 
         // Stage 2: take the edge off phone sharpening.
         var soft = src
-        let softSigma = look.soften * frameLong
+        let softSigma = look.soften * soften * frameLong
         if softSigma > 0.3, !draft {
             soft = src.clampedToExtent().applyingGaussianBlur(sigma: Double(softSigma)).cropped(to: extent)
         }

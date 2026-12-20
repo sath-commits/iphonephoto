@@ -47,6 +47,8 @@ final class Camera: NSObject, ObservableObject {
     /// Goes up by one each time the shutter fires. The viewfinder blinks on it.
     @Published private(set) var shutterCount = 0
     @Published private(set) var problem: String?
+    /// True while this camera's shots are made from the sensor's raw data. See `Scan`.
+    @Published private(set) var shootsRaw = false
 
     let session = AVCaptureSession()
     /// The viewfinder picture, already in the loaded film.
@@ -189,7 +191,9 @@ final class Camera: NSObject, ObservableObject {
         let stops = front ? [] : Self.lenses(of: device)
         let normal = stops.first { $0.label == "1" } ?? stops.first
         if let normal { apply(zoom: normal.zoom, to: device) }
+        let hasRaw = rawSize != nil
         DispatchQueue.main.async {
+            self.shootsRaw = hasRaw
             self.lenses = stops
             self.lens = normal
             self.facingFront = front
@@ -319,7 +323,7 @@ final class Camera: NSObject, ObservableObject {
                     guard let self else { return }
                     self.queue.async {
                         self.shots[id] = nil
-                        if wantsRaw, raw == nil { self.rawMisses += 1 }
+                        if wantsRaw, raw == nil { self.rawCame(false) }
                     }
                     guard photo != nil || raw != nil else {
                         DispatchQueue.main.async {
@@ -334,6 +338,14 @@ final class Camera: NSObject, ObservableObject {
             self.output.capturePhoto(with: settings, delegate: shot)
         }
         #endif
+    }
+
+    /// Keeps count of raw frames that came to nothing. Call on `queue`.
+    private func rawCame(_ worked: Bool) {
+        rawMisses = worked ? 0 : rawMisses + 1
+        if rawMisses >= 2 {
+            DispatchQueue.main.async { self.shootsRaw = false }
+        }
     }
 
     /// The raw format and size to shoot with, or nil to take the phone's picture alone.
@@ -368,7 +380,7 @@ final class Camera: NSObject, ObservableObject {
                 let scanned = raw.flatMap { Camera.scan($0, like: phone, engine: engine) }
                 if raw != nil {
                     let worked = scanned != nil
-                    self.queue.async { self.rawMisses = worked ? 0 : self.rawMisses + 1 }
+                    self.queue.async { self.rawCame(worked) }
                 }
                 let plain = scanned ?? phone.flatMap { Camera.trimmed($0, engine: engine) }
                 // If the plain picture can't be written at the film's shape, the phone's file is kept as it came.
@@ -436,18 +448,19 @@ final class Camera: NSObject, ObservableObject {
     /// The app's own scan of a raw frame: the picture to make the film from, the file to keep
     /// as the original, and a short note on how it went. Nil when the frame can't be trusted.
     private static func scan(_ raw: Data, like phone: CIImage?, engine: FilmEngine) -> Plain? {
+        let started = Date()
         guard let reference = phone ?? Scan.preview(from: raw),
               let result = Scan.render(raw, like: reference, engine: engine)
         else { return nil }
-        let properties = upright(phone?.properties ?? Scan.properties(from: raw))
+        let properties = Scan.marked(upright(phone?.properties ?? Scan.properties(from: raw)))
         // Rendered once here. The file and the film are both made from it, and decoding a raw frame twice is slow.
         let frame = Frame.crop(result.image)
         let image = (engine.settled(frame) ?? frame).settingProperties(properties)
         guard let file = engine.fileData(image) else { return nil }
         let plan = result.plan
         let note = String(
-            format: "raw gain %.2f like %.2f black %.3f high %.2f shoulder %.2f",
-            plan.gain, plan.likeness, plan.black, plan.highlights, min(plan.length, 99))
+            format: "raw gain %.2f like %.2f black %.3f high %.2f shoulder %.2f in %.1fs",
+            plan.gain, plan.likeness, plan.black, plan.highlights, min(plan.length, 99), Date().timeIntervalSince(started))
         return Plain(image: image, file: file.data, type: file.type, note: note)
     }
 
