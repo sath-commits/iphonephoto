@@ -64,7 +64,10 @@ enum Developer {
             properties[kCGImagePropertyTIFFDictionary as String] = tiff
         }
         let gains = balance ?? self.balance(for: source, engine: engine)
-        return engine.develop(source, look: Look.named(recipe.look), adjust: recipe.adjust, balance: gains).settingProperties(properties)
+        // A scan of a raw frame was never sharpened, so it needs less of the film's softening.
+        let soften: Float = Scan.made(source.properties) ? Scan.softening : 1
+        return engine.develop(source, look: Look.named(recipe.look), adjust: recipe.adjust, balance: gains, soften: soften)
+            .settingProperties(properties)
     }
 
     /// The lab's colour correction for a decoded photo, going by the exposure data in its file.

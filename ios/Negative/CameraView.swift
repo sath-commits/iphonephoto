@@ -86,6 +86,21 @@ struct CameraView: View {
                         .allowsHitTesting(false)
                 }
 
+                // A quiet mark while shots are being made from the sensor's raw data.
+                if camera.shootsRaw, camera.state == .ready {
+                    Text("RAW")
+                        .font(.caption2.weight(.semibold))
+                        .tracking(1.2)
+                        .foregroundStyle(.white.opacity(0.8))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Theme.bg.opacity(0.45), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(12)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("Shooting from the sensor's raw data")
+                }
+
                 if let caption {
                     VStack(spacing: 4) {
                         Text(caption.name)

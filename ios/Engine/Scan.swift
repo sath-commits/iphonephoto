@@ -69,6 +69,28 @@ enum Scan {
 
     static let standard = Settings()
 
+    /// What a scan's file says in its metadata, so it can be told from a phone's photo later.
+    static let mark = "Negative scan"
+    /// How much of a film's softening a scan gets. The softening is there to take the edge
+    /// off a phone's sharpening, and a scan was never sharpened.
+    static let softening: Float = 0.4
+
+    /// A picture's metadata with the scan's mark added.
+    static func marked(_ properties: [String: Any]) -> [String: Any] {
+        var properties = properties
+        var exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+        exif[kCGImagePropertyExifUserComment as String] = mark
+        properties[kCGImagePropertyExifDictionary as String] = exif
+        return properties
+    }
+
+    /// True for a picture this app scanned from a raw frame, going by its metadata.
+    static func made(_ properties: [String: Any]) -> Bool {
+        let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any]
+        let comment = exif?[kCGImagePropertyExifUserComment as String] as? String
+        return comment?.hasPrefix(mark) == true
+    }
+
     /// Below this the raw frame and the phone's picture are not the same scene.
     static let minLikeness: Float = 0.78
     /// Gains outside this range mean something is wrong with the frame, not that it is dark.
