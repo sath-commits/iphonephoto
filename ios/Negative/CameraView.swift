@@ -8,7 +8,7 @@ struct CameraView: View {
     @EnvironmentObject private var lab: Lab
     @StateObject private var camera = Camera()
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showLab = false
+    @State private var visit: LabVisit?
     @State private var blink = false
     @State private var drag: DragKind?
     @State private var biasAtDragStart: Float = 0
@@ -19,6 +19,12 @@ struct CameraView: View {
 
     private enum DragKind {
         case exposure, film
+    }
+
+    /// One trip to the lab, and the photo to open it on, if any.
+    private struct LabVisit: Identifiable {
+        let id = UUID()
+        let photo: String?
     }
 
     var body: some View {
@@ -39,7 +45,7 @@ struct CameraView: View {
         }
         .onDisappear { camera.stop() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, !showLab { camera.start() } else if phase == .background { camera.stop() }
+            if phase == .active, visit == nil { camera.start() } else if phase == .background { camera.stop() }
         }
         .onChange(of: lab.lookID) { _, _ in
             camera.load(lab.look)
@@ -53,8 +59,8 @@ struct CameraView: View {
                 withAnimation(.easeOut(duration: 0.25)) { blink = false }
             }
         }
-        .fullScreenCover(isPresented: $showLab, onDismiss: { camera.start() }) {
-            LabView(onClose: { showLab = false })
+        .fullScreenCover(item: $visit, onDismiss: { camera.start() }) { trip in
+            LabView(onClose: { visit = nil }, start: trip.photo)
                 .environmentObject(lab)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
@@ -218,11 +224,20 @@ struct CameraView: View {
 
     // MARK: Bottom bar
 
+    /// The shot shown on the lab button, if the library still has it. The button
+    /// opens that photo; with no shot yet, it opens the contact sheet.
+    private func lastShotInLibrary() -> String? {
+        guard let id = camera.lastShotID else { return nil }
+        // The library tells the lab about a new photo a moment after it is saved.
+        if !lab.has(id) { lab.reload() }
+        return lab.has(id) ? id : nil
+    }
+
     private var bottomBar: some View {
         HStack {
             Button {
                 camera.stop()
-                showLab = true
+                visit = LabVisit(photo: lastShotInLibrary())
             } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.raise)
@@ -242,7 +257,7 @@ struct CameraView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("openLab")
-            .accessibilityLabel("Your photos")
+            .accessibilityLabel(camera.lastShot == nil ? "Your photos" : "The photo you just took")
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button(action: shoot) {

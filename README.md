@@ -186,7 +186,7 @@ The raw route is checked on every shot. If the phone has no ProRAW, the raw file
 
 The films soften a picture slightly to take the edge off phone sharpening. A scan was never sharpened, so it gets less of that (0.4 of it). The scan's file is marked as one in its metadata, so the lab does the same when it develops that shot again.
 
-**Your photos.** The thumbnail beside the shutter opens a contact sheet of your library, grouped by day. Photos added since you last developed are ticked for you. Pick a film, tap Develop, and the ticked photos are developed in place, again with the original kept underneath. Photos asks once per batch before it lets an app change existing photos. That prompt belongs to iOS and can't be removed. Undo puts the whole batch back.
+**Your photos.** The thumbnail beside the shutter opens the photo you just took. Done goes back to the camera, and All photos goes on to a contact sheet of your library, grouped by day. Before the first shot, the button opens the contact sheet directly. Nothing is ticked until you tick it: one photo at a time, or a whole day with Tick all, which skips photos that are already developed. Pick a film, tap Develop, and the ticked photos are developed in place, again with the original kept underneath. Photos asks once per batch before it lets an app change existing photos. That prompt belongs to iOS and can't be removed. Undo puts the whole batch back.
 
 Tap any photo to see it large. Swipe between photos, try each film, hold to see the original, then develop that one photo or send it back to its original.
 

@@ -1,20 +1,53 @@
 import Photos
 import SwiftUI
 
-/// The lab: a contact sheet of recent photos. New ones are ticked and shown in
-/// the loaded film; one button develops them all in place.
+/// The lab: a contact sheet of recent photos. Ticked ones are shown in the loaded
+/// film; one button develops them all in place. Nothing is ticked until the user ticks it.
 struct LabView: View {
     @EnvironmentObject private var lab: Lab
     /// Set when the lab is shown over the camera. Gives the masthead a way back.
     var onClose: (() -> Void)?
-    @State private var viewing: Viewing?
+    @State private var viewing: String?
+    /// The camera opened the lab straight onto one photo, so Done there goes back to the camera.
+    @State private var fromCamera: Bool
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
 
-    private struct Viewing: Identifiable {
-        let id: String
+    /// - Parameter start: A photo to show big right away, in front of the contact sheet.
+    init(onClose: (() -> Void)? = nil, start: String? = nil) {
+        self.onClose = onClose
+        _viewing = State(initialValue: start)
+        _fromCamera = State(initialValue: start != nil)
     }
 
     var body: some View {
+        ZStack {
+            sheet
+                .accessibilityHidden(viewing != nil)
+            if let viewing {
+                PhotoViewer(start: viewing, onDone: closeViewer, onAll: fromCamera ? showSheet : nil)
+                    .transition(.move(edge: .bottom))
+                    .zIndex(1)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: viewing)
+    }
+
+    /// Done on a photo: back to where it was opened from.
+    private func closeViewer() {
+        if fromCamera, let onClose {
+            onClose()
+        } else {
+            viewing = nil
+        }
+    }
+
+    /// All photos, on a photo the camera opened: on to the contact sheet.
+    private func showSheet() {
+        fromCamera = false
+        viewing = nil
+    }
+
+    private var sheet: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Masthead(onClose: onClose)
@@ -30,7 +63,7 @@ struct LabView: View {
                     LazyVGrid(columns: columns, spacing: 2) {
                         ForEach(day.assets, id: \.localIdentifier) { asset in
                             FrameCell(asset: asset) {
-                                viewing = Viewing(id: asset.localIdentifier)
+                                viewing = asset.localIdentifier
                             }
                         }
                     }
@@ -46,12 +79,6 @@ struct LabView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { Dock() }
         .background(Theme.bg.ignoresSafeArea())
-        .fullScreenCover(item: $viewing) { item in
-            PhotoViewer(start: item.id)
-                .environmentObject(lab)
-                .preferredColorScheme(.dark)
-                .tint(Theme.accent)
-        }
     }
 }
 
@@ -84,7 +111,7 @@ private struct Masthead: View {
 
     private var summary: String {
         let count = lab.selectedCount
-        if count == 0 { return "Nothing new to develop. Tick any photo to pick it." }
+        if count == 0 { return "Tick photos to develop them in \(lab.look.name)." }
         return "\(count) \(count == 1 ? "photo" : "photos") ticked for \(lab.look.name)."
     }
 }
@@ -95,6 +122,7 @@ private struct DayHeader: View {
 
     var body: some View {
         let anySelected = day.assets.contains(where: lab.isSelected)
+        let anyWaiting = day.assets.contains { !lab.isDeveloped($0) }
         HStack(alignment: .firstTextBaseline) {
             Text(title)
                 .font(.footnote.weight(.semibold))
@@ -105,11 +133,14 @@ private struct DayHeader: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.muted)
             Spacer()
-            Button(anySelected ? "Untick all" : "Tick all") {
-                lab.set(day, selected: !anySelected)
+            // Tick all leaves developed photos alone, so a day with nothing else has no use for it.
+            if anySelected || anyWaiting {
+                Button(anySelected ? "Untick all" : "Tick all") {
+                    lab.set(day, selected: !anySelected)
+                }
+                .font(.footnote.weight(.medium))
+                .disabled(lab.isBusy)
             }
-            .font(.footnote.weight(.medium))
-            .disabled(lab.isBusy)
         }
         .padding(.horizontal, 16)
         .padding(.top, 22)

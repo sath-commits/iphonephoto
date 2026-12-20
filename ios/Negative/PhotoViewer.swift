@@ -5,7 +5,9 @@ import SwiftUI
 /// Develop. No sliders: the film is the only choice.
 struct PhotoViewer: View {
     @EnvironmentObject private var lab: Lab
-    @Environment(\.dismiss) private var dismiss
+    private let onDone: () -> Void
+    /// Set when the camera opened this photo directly. Leads to the contact sheet.
+    private let onAll: (() -> Void)?
     @State private var current: String?
     /// A film tapped here, for the photo on screen. Cleared when the page turns.
     @State private var tried: String?
@@ -13,8 +15,10 @@ struct PhotoViewer: View {
     /// Something was developed or reverted from this screen, so its result belongs here.
     @State private var acted = false
 
-    init(start: String) {
+    init(start: String, onDone: @escaping () -> Void, onAll: (() -> Void)? = nil) {
         _current = State(initialValue: start)
+        self.onDone = onDone
+        self.onAll = onAll
     }
 
     var body: some View {
@@ -22,11 +26,17 @@ struct PhotoViewer: View {
         let asset = photos.first { $0.localIdentifier == current }
         VStack(spacing: 0) {
             HStack {
-                Text(asset.flatMap(\.creationDate).map(stamp) ?? "")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Theme.muted)
+                if let onAll {
+                    Button("All photos", systemImage: "square.grid.2x2", action: onAll)
+                        .font(.callout.weight(.medium))
+                        .accessibilityIdentifier("viewerAll")
+                } else {
+                    Text(asset.flatMap(\.creationDate).map(stamp) ?? "")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.muted)
+                }
                 Spacer()
-                Button("Done") { dismiss() }
+                Button("Done", action: onDone)
                     .font(.body.weight(.semibold))
                     .accessibilityIdentifier("viewerDone")
             }
@@ -56,7 +66,10 @@ struct PhotoViewer: View {
                 controls(for: asset)
             }
         }
+        // It sits in front of the contact sheet, so it has to cover all of it.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.bg.ignoresSafeArea())
+        .contentShape(Rectangle())
     }
 
     /// The film a photo is shown in: the one tapped, else the one it was developed
