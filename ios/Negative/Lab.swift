@@ -178,6 +178,10 @@ final class Lab: NSObject, ObservableObject {
     /// Every photo on the contact sheet, newest first.
     var photos: [PHAsset] { order }
 
+    func has(_ id: String) -> Bool {
+        order.contains { $0.localIdentifier == id }
+    }
+
     var selected: [PHAsset] { order.filter(isSelected) }
     var selectedCount: Int { order.reduce(0) { $0 + (isSelected($1) ? 1 : 0) } }
 

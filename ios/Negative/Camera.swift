@@ -42,6 +42,8 @@ final class Camera: NSObject, ObservableObject {
     @Published private(set) var bias: Float = 0
     /// The most recent shot, developed.
     @Published private(set) var lastShot: UIImage?
+    /// The library id of that shot, so the lab button can open it.
+    @Published private(set) var lastShotID: String?
     /// Shots taken but not yet saved to the library.
     @Published private(set) var pending = 0
     /// Goes up by one each time the shutter fires. The viewfinder blinks on it.
@@ -438,7 +440,10 @@ final class Camera: NSObject, ObservableObject {
             let shown = thumbnail, message = failure, id = savedID
             await MainActor.run {
                 self.pending -= 1
-                if let shown, message == nil { self.lastShot = shown }
+                if let shown, message == nil {
+                    self.lastShot = shown
+                    self.lastShotID = id
+                }
                 if let message { self.problem = message }
                 if let id { self.onSaved?(id, recipe.look) }
             }

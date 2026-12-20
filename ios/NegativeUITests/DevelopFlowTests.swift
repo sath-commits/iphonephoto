@@ -1,7 +1,7 @@
 import XCTest
 
 /// Runs the real journey in a simulator: allow access, change film on the camera,
-/// take a photo, open the lab, develop a batch, look at one photo, undo.
+/// take a photo, open it, go on to the lab, develop a batch, look at one photo, undo.
 /// The simulator has no camera, so the app shows a stand-in picture there.
 /// Screenshots go to NEG_OUT when it is set.
 final class DevelopFlowTests: XCTestCase {
@@ -62,8 +62,19 @@ final class DevelopFlowTests: XCTestCase {
         print("UIFLOW alerts after the shot: \(springboard.alerts.count)")
         shot("5-camera-after-shot")
 
-        // Lab
+        // The lab button shows the shot, and opens it. All photos leads on to the lab.
         app.buttons["openLab"].tap()
+        let all = app.buttons["viewerAll"]
+        if all.waitForExistence(timeout: 8) {
+            sleep(3)
+            shot("5b-the-shot")
+            print("UIFLOW the shot: \(app.staticTexts["viewerState"].label)")
+            all.tap()
+        } else {
+            print("UIFLOW the lab button did not open the shot")
+        }
+
+        // Lab
         let develop = app.buttons["developButton"]
         XCTAssertTrue(develop.waitForExistence(timeout: 15), "the lab never appeared")
         sleep(3)
