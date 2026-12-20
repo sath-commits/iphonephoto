@@ -23,10 +23,13 @@ enum Developer {
 
         // Live Photos: the still and every video frame go through the same look.
         if input.mediaSubtypes.contains(.photoLive), let live = PHLivePhotoEditingContext(livePhotoEditingInput: input) {
+            // One colour correction, measured on the still, for the still and the video alike.
+            let still = input.fullSizeImageURL.flatMap { CIImage(contentsOf: $0, options: [.applyOrientationProperty: true]) }
+            let gains = still.map { balance(for: $0, engine: engine) } ?? Balance.none
             live.frameProcessor = { frame, _ in
                 // Grain has to move from frame to frame, or it reads as dirt on the lens.
                 let seed: UInt32 = frame.type == .video ? UInt32(abs(Int(frame.time.seconds * 30)) % 9973) + 17 : 17
-                return engine.develop(frame.image, look: look, adjust: recipe.adjust, seed: seed)
+                return engine.develop(frame.image, look: look, adjust: recipe.adjust, seed: seed, balance: gains)
             }
             try await save(live, to: output)
             return output
@@ -43,14 +46,22 @@ enum Developer {
 
     /// The film version of a decoded photo, carrying the camera's metadata over.
     /// The pixels are upright after decoding, so the orientation tags are reset to match.
-    static func film(from source: CIImage, recipe: Recipe, engine: FilmEngine = .shared) -> CIImage {
+    /// - Parameter balance: The colour correction to use, if it was already measured.
+    static func film(from source: CIImage, recipe: Recipe, engine: FilmEngine = .shared, balance: SIMD3<Float>? = nil) -> CIImage {
         var properties = source.properties
         properties[kCGImagePropertyOrientation as String] = 1
         if var tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
             tiff[kCGImagePropertyTIFFOrientation as String] = 1
             properties[kCGImagePropertyTIFFDictionary as String] = tiff
         }
-        return engine.develop(source, look: Look.named(recipe.look), adjust: recipe.adjust).settingProperties(properties)
+        let gains = balance ?? self.balance(for: source, engine: engine)
+        return engine.develop(source, look: Look.named(recipe.look), adjust: recipe.adjust, balance: gains).settingProperties(properties)
+    }
+
+    /// The lab's colour correction for a decoded photo, going by the exposure data in its file.
+    /// Photos shot in daylight, and photos with no exposure data, come back unchanged.
+    static func balance(for source: CIImage, engine: FilmEngine = .shared) -> SIMD3<Float> {
+        Balance.gains(for: source, brightness: Balance.brightness(from: source.properties), context: engine.context)
     }
 
     /// Asks Photos for the editable original. If the photo was developed by this

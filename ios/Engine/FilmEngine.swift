@@ -12,6 +12,10 @@ final class FilmEngine {
     /// Long edge of the halation map, in pixels. The glow is wide and soft, so it is
     /// built small and scaled up, which also keeps tiny specular dots from glowing.
     private static let halationLongEdge: CGFloat = 384
+    /// Width of the ramp above a look's halation threshold. The finish kernel uses the same number.
+    private static let halationKnee: Float = 0.14
+    /// Long edge of the bloom map. Finer than the halation map, since the bloom is a narrow blur.
+    private static let bloomLongEdge: CGFloat = 768
 
     let context: CIContext
     private let developKernel: CIColorKernel
@@ -42,7 +46,11 @@ final class FilmEngine {
     ///   - seed: Changes the grain pattern. Use a different value per video frame.
     ///   - draft: Skips the softening blur. For the live viewfinder, where frames are
     ///     small enough that it wouldn't show and every pass costs frame rate.
-    func develop(_ source: CIImage, look: Look, adjust: Adjust = Adjust(), seed: UInt32 = 17, draft: Bool = false) -> CIImage {
+    ///   - balance: The photo's own colour correction, from `Balance`. Goes in ahead of the film.
+    func develop(
+        _ source: CIImage, look: Look, adjust: Adjust = Adjust(), seed: UInt32 = 17, draft: Bool = false,
+        balance: SIMD3<Float> = Balance.none
+    ) -> CIImage {
         let placed = source.extent
         guard !placed.isInfinite, placed.width >= 1, placed.height >= 1 else { return source }
 
@@ -60,10 +68,10 @@ final class FilmEngine {
         }
 
         // Stages 3 and 4: tone and colour.
-        let u = Uniforms(look: look, adjust: adjust)
+        let u = Uniforms(look: look, adjust: adjust, balance: balance)
         guard let dev = developKernel.apply(extent: extent, arguments: [
             soft, u.misc, u.wb, u.curve, u.black, u.shadowTint, u.highTint,
-            u.hueA, u.hueB, u.chromaA, u.chromaB, u.lightA, u.lightB,
+            u.hueA, u.hueB, u.chromaA, u.chromaB, u.lightA, u.lightB, look.keep,
         ]) else { return source }
 
         // Stage 5: the halation map. Isolate highlights at low resolution, blur them wide.
@@ -71,13 +79,12 @@ final class FilmEngine {
         var hal = CIImage(color: .black).cropped(to: extent)
         if halAmount > 0 {
             let scale = min(1, Self.halationLongEdge / CGFloat(frameLong))
-            let small = scale < 1
-                ? dev.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1.0])
-                : dev
+            // The developed frame gives the glow its colour. The frame as shot says where the light sources are.
+            let small = Self.shrunk(dev, by: scale), shot = Self.shrunk(src, by: scale)
             let mapLong = Float(max(small.extent.width, small.extent.height))
             // Two blurs in a row, the second 1.6 times wider, are one blur of this size.
             let sigma = max(0.5, look.halation.radius * mapLong) * (1 + 1.6 * 1.6).squareRoot()
-            if let isolated = isolateKernel.apply(extent: small.extent, arguments: [small, look.halation.threshold, Float(0.35)]) {
+            if let isolated = isolateKernel.apply(extent: small.extent, arguments: [small, shot, look.halation.threshold, Self.halationKnee]) {
                 let blurred = isolated.clampedToExtent().applyingGaussianBlur(sigma: Double(sigma)).cropped(to: small.extent)
                 hal = blurred.clampedToExtent()
                     .transformed(by: CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
@@ -85,15 +92,35 @@ final class FilmEngine {
             }
         }
 
+        // Bloom: a softly blurred copy of the developed frame. The finish kernel mixes some of it back in.
+        var glow = dev
+        if look.bloom.amount > 0 {
+            let scale = min(1, Self.bloomLongEdge / CGFloat(frameLong))
+            let small = Self.shrunk(dev, by: scale)
+            let mapLong = Float(max(small.extent.width, small.extent.height))
+            let sigma = max(0.5, look.bloom.radius * mapLong)
+            glow = small.clampedToExtent().applyingGaussianBlur(sigma: Double(sigma)).cropped(to: small.extent)
+                .clampedToExtent()
+                .transformed(by: CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
+                .cropped(to: extent)
+        }
+
         // Stage 6 and the blend with the original.
         let halP = CIVector(x: CGFloat(look.halation.tint.x), y: CGFloat(look.halation.tint.y), z: CGFloat(look.halation.tint.z), w: CGFloat(halAmount))
         let grainA = CIVector(x: CGFloat(look.grain.amount * adjust.grain), y: CGFloat(look.grain.cells), z: CGFloat(look.grain.chroma), w: CGFloat(seed % 65536))
         let grainB = CIVector(x: CGFloat(look.grain.shadows), y: CGFloat(look.grain.highlights), z: CGFloat(frameLong), w: CGFloat(min(max(adjust.strength, 0), 1)))
         guard let out = finishKernel.apply(extent: extent, arguments: [
-            dev, hal, src, halP, grainA, grainB, look.halation.threshold,
+            dev, hal, glow, src, halP, grainA, grainB, look.halation.threshold, look.bloom.amount,
         ]) else { return source }
 
         return out.cropped(to: extent).transformed(by: origin.inverted())
+    }
+
+    /// A smaller copy of an image, for the maps that are built small and scaled back up.
+    private static func shrunk(_ image: CIImage, by scale: CGFloat) -> CIImage {
+        scale < 1
+            ? image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1.0])
+            : image
     }
 
     /// Draws an image into an 8-bit sRGB bitmap.
@@ -122,13 +149,13 @@ private struct Uniforms {
     let shadowTint: CIVector, highTint: CIVector
     let hueA: CIVector, hueB: CIVector, chromaA: CIVector, chromaB: CIVector, lightA: CIVector, lightB: CIVector
 
-    init(look: Look, adjust: Adjust) {
+    init(look: Look, adjust: Adjust, balance: SIMD3<Float>) {
         let gain = powf(2, look.exposure + adjust.exposure)
         misc = Self.vec4(gain, look.shadowRange, look.saturation, look.density)
 
         // Warmth trades red against blue around the look's own balance.
         let k = adjust.warmth * 0.16
-        wb = Self.vec3([look.wb.x * (1 + k), look.wb.y, look.wb.z * (1 - k)])
+        wb = Self.vec3([look.wb.x * (1 + k) * balance.x, look.wb.y * balance.y, look.wb.z * (1 - k) * balance.z])
         curve = Self.vec4(look.contrast, look.pivot, look.knee, look.white)
 
         // Shadows: 0 keeps the look's own floor (warm brown-black in every reference set).

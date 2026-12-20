@@ -1,3 +1,4 @@
+import { balanceGains, brightnessFromJpeg, NO_BALANCE, type Gains } from './film/balance';
 import { decodeFile, downscale } from './film/decode';
 import { cropRect, exportJpeg, type ExportOptions, type ExportResult } from './film/export';
 import { ALL_LOOKS, LOOKS, lookById, type Look } from './film/looks';
@@ -39,6 +40,8 @@ interface State {
   file: (Blob & { name?: string }) | null;
   fullW: number;
   fullH: number;
+  /** The colour correction for the photo on screen. */
+  balance: Gains;
 }
 
 type PhotoFile = Blob & { name?: string };
@@ -66,6 +69,7 @@ const state: State = {
   file: null,
   fullW: 0,
   fullH: 0,
+  balance: NO_BALANCE,
 };
 
 // ?stages=soften,tone turns on only the listed stages. ?debug shows the toggles.
@@ -85,7 +89,7 @@ try {
 // ------------------------------------------------------------------ rendering
 
 function settings(): RenderSettings {
-  return { look: state.look, adjust: state.adjust, stages: state.stages, showOriginal: state.hold };
+  return { look: state.look, adjust: state.adjust, stages: state.stages, showOriginal: state.hold, balance: state.balance };
 }
 
 function frame() {
@@ -210,7 +214,7 @@ function renderLookThumbs(): void {
   canvas.width = LOOK_W;
   canvas.height = LOOK_H;
   for (const look of LOOKS) {
-    pipeline.renderPreview({ look, adjust: DEFAULT_ADJUST, stages: state.stages, showOriginal: false }, crop, false);
+    pipeline.renderPreview({ look, adjust: DEFAULT_ADJUST, stages: state.stages, showOriginal: false, balance: state.balance }, crop, false);
     lookThumbs.get(look.id)?.drawImage(canvas, 0, 0);
   }
   canvas.width = mainW;
@@ -241,6 +245,30 @@ function thumbFrom(src: ImageBitmap): string {
   return thumbCanvas.toDataURL('image/jpeg', 0.72);
 }
 
+/** 'auto' follows the photo's own exposure data. The other two are for tuning and tests. */
+let balanceMode: 'auto' | 'dim' | 'off' = 'auto';
+const balanceCanvas = document.createElement('canvas');
+const balanceCtx = balanceCanvas.getContext('2d', { willReadFrequently: true })!;
+
+/** The lab's colour correction for one photo: none unless it was shot in dim, lamp-coloured light. */
+async function balanceFor(file: PhotoFile, picture: ImageBitmap): Promise<Gains> {
+  if (balanceMode === 'off') return NO_BALANCE;
+  let brightness: number | null = 0;
+  if (balanceMode === 'auto') {
+    // The EXIF block sits at the front of the file, well inside the first 256 KB.
+    brightness = brightnessFromJpeg(new Uint8Array(await file.slice(0, 262144).arrayBuffer()));
+  }
+  if (brightness === null) return NO_BALANCE;
+  const scale = 64 / Math.max(picture.width, picture.height);
+  const w = Math.max(1, Math.round(picture.width * scale));
+  const h = Math.max(1, Math.round(picture.height * scale));
+  balanceCanvas.width = w;
+  balanceCanvas.height = h;
+  balanceCtx.imageSmoothingQuality = 'high';
+  balanceCtx.drawImage(picture, 0, 0, w, h);
+  return balanceGains(balanceCtx.getImageData(0, 0, w, h).data, brightness);
+}
+
 /**
  * Decode a photo and make it the one on screen. Returns the full-size bitmap,
  * which the caller must close: it is hundreds of megabytes for a 48MP photo.
@@ -259,6 +287,13 @@ async function showItem(item: Item): Promise<ImageBitmap> {
     decoded.bitmap.close();
     throw new Stale();
   }
+  const balance = await balanceFor(item.file, preview);
+  if (stale()) {
+    if (preview !== decoded.bitmap) preview.close();
+    decoded.bitmap.close();
+    throw new Stale();
+  }
+  state.balance = balance;
   pipeline.setPreviewSource(preview);
   if (!item.thumb) {
     item.thumb = thumbFrom(preview);
@@ -354,6 +389,7 @@ function showLanding(): void {
   state.file = null;
   state.fullW = 0;
   state.fullH = 0;
+  state.balance = NO_BALANCE;
   app.dataset.empty = 'true';
   stripEl.hidden = true;
   hideResult();
@@ -491,7 +527,13 @@ function updateMeta(): void {
 async function runExport(opts: ExportOptions & { maxEdge?: number; full?: ImageBitmap } = {}): Promise<ExportResult> {
   if (!state.file) throw new Error('No photo loaded.');
   // Freeze the settings now, so moving a slider mid-export can't change later tiles.
-  const frozen: RenderSettings = { look: state.look, adjust: { ...state.adjust }, stages: { ...state.stages }, showOriginal: false };
+  const frozen: RenderSettings = {
+    look: state.look,
+    adjust: { ...state.adjust },
+    stages: { ...state.stages },
+    showOriginal: false,
+    balance: state.balance,
+  };
   const crop32 = state.crop32;
   let full = opts.full ?? (await decodeFile(state.file)).bitmap;
   if (opts.maxEdge) {
@@ -1145,6 +1187,13 @@ const hook = {
   patchLook(patch: Partial<Look>) {
     state.look = { ...state.look, ...patch };
     renderNow();
+  },
+  /**
+   * How the colour correction decides. 'auto' reads the photo's exposure data, 'dim' treats
+   * every photo as shot in a dim room, 'off' never corrects. Takes effect on the next photo opened.
+   */
+  setBalance(mode: 'auto' | 'dim' | 'off') {
+    balanceMode = mode;
   },
   export: runExport,
   /** Export every photo and return the files, without the share sheet or a download. */

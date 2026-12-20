@@ -163,6 +163,11 @@ final class Camera: NSObject, ObservableObject {
 
         self.device = device
         rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        // The viewfinder corrects lamp light the way the saved photo will, and needs to know how dim it is.
+        feed.brightness = { [weak device] in
+            guard let device else { return nil }
+            return Balance.brightness(aperture: device.lensAperture, seconds: device.exposureDuration.seconds, iso: device.iso)
+        }
 
         let stops = front ? [] : Self.lenses(of: device)
         let normal = stops.first { $0.label == "1" } ?? stops.first
@@ -313,13 +318,14 @@ final class Camera: NSObject, ObservableObject {
             var savedID: String?
             do {
                 guard let source = CIImage(data: original, options: [.applyOrientationProperty: true]) else { throw DevelopError.unreadable }
-                let film = Developer.film(from: source, recipe: recipe, engine: engine)
+                let balance = Developer.balance(for: source, engine: engine)
+                let film = Developer.film(from: source, recipe: recipe, engine: engine, balance: balance)
                 guard let jpeg = engine.jpegData(film) else { throw DevelopError.unreadable }
 
                 // The little picture on the lab button: develop a small copy, which is quick.
                 let scale = 240 / max(source.extent.width, source.extent.height)
                 let small = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                if let picture = engine.cgImage(engine.develop(small, look: Look.named(recipe.look), adjust: recipe.adjust)) {
+                if let picture = engine.cgImage(engine.develop(small, look: Look.named(recipe.look), adjust: recipe.adjust, balance: balance)) {
                     thumbnail = UIImage(cgImage: picture)
                 }
 

@@ -1,7 +1,9 @@
 // Step 3 harness: run every photo in a folder through the pipeline and save
 // the results, so they can be compared with the reference scans.
 //
-//   node scripts/tune.cjs [--in samples] [--look alpine,riviera] [--only name] [--edge 2048] [--crop]
+//   node scripts/tune.cjs [--in samples] [--look alpine,riviera] [--only name] [--edge 2048] [--crop] [--balance auto|dim|off]
+//
+// --balance dim treats every photo as shot in a dim room, for photos whose exposure data is gone.
 //
 // Output goes to out/tune/<look>/<photo>.jpg plus a phone-screen screenshot.
 const path = require('node:path');
@@ -26,6 +28,7 @@ function arg(name, fallback) {
   const server = await startServer();
   const { browser, page } = await openApp(server.url);
   try {
+    await page.evaluate((m) => window.__film.setBalance(m), arg('balance', 'auto'));
     const all = await page.evaluate(() => window.__film.looks.map((l) => l.id));
     const looks = arg('look', all.join(',')).split(',');
     for (const file of files) {
@@ -39,7 +42,8 @@ function arg(name, fallback) {
         // What the phone screen shows at fit-to-screen size, at device pixels.
         fs.mkdirSync(path.join(ROOT, 'out', 'tune', look, 'screen'), { recursive: true });
         await page.locator('#view').screenshot({ path: path.join(ROOT, 'out', 'tune', look, 'screen', name + '.png') });
-        console.log(`${look.padEnd(8)} ${name}  ${info.width}x${info.height}  ${info.ms} ms`);
+        const bal = await page.evaluate(() => window.__film.state.balance.map((v) => v.toFixed(3)).join(' '));
+        console.log(`${look.padEnd(8)} ${name}  ${info.width}x${info.height}  ${info.ms} ms  balance ${bal}`);
       }
     }
   } finally {

@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import UIKit
 import XCTest
 @testable import Negative
@@ -124,6 +125,69 @@ final class FilmEngineTests: XCTestCase {
         let a = try pixels(17), again = try pixels(17), b = try pixels(900)
         XCTAssertEqual(a, again, "the same seed should give the same grain")
         XCTAssertNotEqual(a, b, "a different seed should give different grain")
+    }
+
+    // MARK: The lab's colour correction (src/film/balance.ts gives the same numbers)
+
+    private func flat(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> [UInt8] {
+        var pixels = [UInt8]()
+        pixels.reserveCapacity(64 * 48 * 4)
+        for _ in 0..<(64 * 48) { pixels += [r, g, b, 255] }
+        return pixels
+    }
+
+    private func assertGains(_ gains: SIMD3<Float>, _ r: Float, _ g: Float, _ b: Float, _ what: String, accuracy: Float = 0.002) {
+        XCTAssertEqual(gains.x, r, accuracy: accuracy, what)
+        XCTAssertEqual(gains.y, g, accuracy: accuracy, what)
+        XCTAssertEqual(gains.z, b, accuracy: accuracy, what)
+    }
+
+    func testLampLightIsHalfCorrectedInADimRoom() {
+        let wall = flat(201, 183, 155) // a white wall under a warm lamp
+        assertGains(Balance.gains(rgba: wall, brightness: -1), 0.9204, 1.0149, 1.2045, "dim room")
+        assertGains(Balance.gains(rgba: wall, brightness: 2.5), 0.9598, 1.0079, 1.0980, "half dim")
+        assertGains(Balance.gains(rgba: flat(215, 185, 135), brightness: -1), 0.8709, 1.0307, 1.4585, "strong lamp")
+    }
+
+    func testDaylightAndUnknownPhotosAreLeftAlone() {
+        let wall = flat(201, 183, 155)
+        XCTAssertEqual(Balance.gains(rgba: wall, brightness: 6), Balance.none, "the same colours outdoors are a sunset, not a lamp")
+        XCTAssertEqual(Balance.gains(rgba: wall, brightness: nil), Balance.none, "no exposure data, no correction")
+    }
+
+    func testOnlyALampColouredCastIsCorrected() {
+        XCTAssertEqual(Balance.gains(rgba: flat(190, 140, 115), brightness: -1), Balance.none, "skin is not a cast")
+        XCTAssertEqual(Balance.gains(rgba: flat(190, 190, 190), brightness: -1), Balance.none, "grey wall")
+        XCTAssertEqual(Balance.gains(rgba: flat(170, 185, 205), brightness: -1), Balance.none, "cool light")
+        XCTAssertEqual(Balance.gains(rgba: flat(180, 200, 160), brightness: -1), Balance.none, "green cast")
+        XCTAssertEqual(Balance.gains(rgba: flat(60, 50, 40), brightness: -1), Balance.none, "nothing bright to go by")
+    }
+
+    func testBalanceMeasuresAWholeImage() throws {
+        let colour = try XCTUnwrap(CIColor(red: 201 / 255, green: 183 / 255, blue: 155 / 255, colorSpace: FilmEngine.sRGB))
+        let wall = CIImage(color: colour).cropped(to: CGRect(x: 0, y: 0, width: 1200, height: 900))
+        assertGains(Balance.gains(for: wall, brightness: -1, context: engine.context), 0.9204, 1.0149, 1.2045, "image", accuracy: 0.01)
+        XCTAssertEqual(Balance.gains(for: wall, brightness: 8, context: engine.context), Balance.none)
+    }
+
+    func testBalanceChangesTheDevelopedPhoto() throws {
+        let source = try fixture("before")
+        let plain = try XCTUnwrap(engine.cgImage(engine.develop(source, look: .garden)))
+        let cooled = try XCTUnwrap(engine.cgImage(engine.develop(source, look: .garden, balance: [0.92, 1.015, 1.2])))
+        XCTAssertGreaterThan(difference(plain, cooled).mean, 2)
+    }
+
+    func testBrightnessComesFromThePhotosExposure() throws {
+        XCTAssertEqual(try XCTUnwrap(Balance.brightness(aperture: 1.78, seconds: 1.0 / 30, iso: 640)), -1.1074, accuracy: 0.001)
+        let recorded: [String: Any] = [kCGImagePropertyExifBrightnessValue as String: -1.23]
+        XCTAssertEqual(try XCTUnwrap(Balance.brightness(from: [kCGImagePropertyExifDictionary as String: recorded])), -1.23, accuracy: 0.001)
+        let exposure: [String: Any] = [
+            kCGImagePropertyExifExposureTime as String: 1.0 / 30,
+            kCGImagePropertyExifFNumber as String: 1.78,
+            kCGImagePropertyExifISOSpeedRatings as String: [640],
+        ]
+        XCTAssertEqual(try XCTUnwrap(Balance.brightness(from: [kCGImagePropertyExifDictionary as String: exposure])), -1.1074, accuracy: 0.001)
+        XCTAssertNil(Balance.brightness(from: [:]))
     }
 
     func testRecipeRoundTrips() throws {

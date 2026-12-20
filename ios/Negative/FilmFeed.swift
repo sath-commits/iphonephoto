@@ -14,6 +14,9 @@ final class FilmFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var pool: CVPixelBufferPool?
     private var poolSize = CGSize.zero
     private var frame: UInt32 = 0
+    private var readBrightness: (() -> Float?)?
+    private var balance = Balance.none
+    private var balanced = false
 
     override init() {
         super.init()
@@ -24,6 +27,13 @@ final class FilmFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     var look: Look {
         get { lock.withLock { currentLook } }
         set { lock.withLock { currentLook = newValue } }
+    }
+
+    /// Tells how bright the scene is right now, from the camera's exposure. Without it
+    /// (the simulator) frames are never colour corrected. Safe to set from any thread.
+    var brightness: (() -> Float?)? {
+        get { lock.withLock { readBrightness } }
+        set { lock.withLock { readBrightness = newValue } }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -38,7 +48,15 @@ final class FilmFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 
         // A new grain pattern every frame, the way film grain shimmers when projected.
         frame &+= 1
-        let film = engine.develop(image, look: look, seed: 17 &+ (frame % 4096), draft: true)
+
+        // The same colour correction the saved photo gets, measured a few times a second
+        // and eased in, so the picture doesn't flicker as the framing changes.
+        if frame % 10 == 1 {
+            let wanted = Balance.gains(for: image, brightness: brightness?(), context: engine.context)
+            balance = balanced ? balance + (wanted - balance) * 0.35 : wanted
+            balanced = true
+        }
+        let film = engine.develop(image, look: look, seed: 17 &+ (frame % 4096), draft: true, balance: balance)
         engine.context.render(film, to: target, bounds: extent, colorSpace: FilmEngine.sRGB)
 
         var format: CMVideoFormatDescription?

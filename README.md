@@ -11,7 +11,7 @@ Four looks, each tuned to a set of real film scans:
 | Moss | Mountain and forest film. Cream highlights, olive greens, pale cyan skies. |
 | Lagoon | Vivid lake film. True blacks, turquoise water, dense greens. The punchiest of the four. |
 | Ochre | Golden and earthy. Heavy warm balance, brown shadows, matte whites. |
-| Salt | Sun-bleached seaside. Dusty teal sky, sand, peach whites, low contrast. |
+| Salt | Sun-bleached seaside. Dusty teal sky, sand, peach whites. |
 
 The films were first called Alpine, Riviera, Dune and Coast. Those are still their ids, so file names, export names, `?look=` and the `reference/` folders use the old words.
 
@@ -75,11 +75,19 @@ Processing is in linear light on 16-bit float render targets, in this order:
 
 1. Decode JPEG, PNG or HEIC with EXIF rotation applied, sRGB to linear.
 2. Soften: a light blur sized to the frame, to take the edge off phone sharpening.
-3. Exposure, then a film tone curve with a soft shoulder and a lifted, tinted black floor.
-4. Colour: white balance, per-hue shifts in OKLCh (eight hue bands), density-style saturation, split toning.
-5. Halation: bright areas are isolated, blurred wide, tinted red-orange, and only the spill past bright edges is added back.
-6. Grain: procedural, sized relative to frame width, mostly luminance, strongest in midtones.
-7. Encode to sRGB, optional 3:2 crop.
+3. Lamp light: in a dim room lit by warm lamps, half of the orange cast is taken out before the film sees the photo. See "Lamp light" below.
+4. Exposure, then a film tone curve with a soft shoulder and a tinted black floor. The shoulder mostly works on the strongest channel and keeps the others in proportion, so a pale sky keeps its colour instead of fading to white (`keep` in a look).
+5. Colour: white balance, per-hue shifts in OKLCh (eight hue bands), density-style saturation, split toning. A band that mutes a colour mutes it where it is strong and leaves pale colour alone.
+6. Halation: the light sources in the photo as shot (lamps, the sun, glints, anything the camera clipped) are blurred wide, tinted red-orange, and only the spill past their edges is added back. A sky the film has merely brightened does not glow.
+7. Bloom: a small share of the light (about a tenth) is spread a short way, 0.4% of the frame, as it does inside an emulsion. It is kept light on purpose: the film scans the looks are tuned to are sharp, with fine grain, and more bloom or grain than this reads as an effect.
+8. Grain: procedural, sized relative to frame width, mostly luminance, strongest in midtones.
+9. Encode to sRGB, optional 3:2 crop.
+
+### Lamp light
+
+Film looks are tuned on daylight. Indoors under warm lamps a phone leaves the scene orange, and a film look on top makes walls and skin more orange still. So before the film, the app estimates the colour of the light from the bright, nearly colourless parts of the photo (walls, ceilings, paper) and removes half of it. Half, because a room lit by lamps should still look warm.
+
+It only acts when three things are true: the scene was dim (read from the photo's exposure data, so photos without it are left alone), the cast is lamp-coloured (yellow to orange), and at least 5% of the photo is bright and nearly colourless. Daylight photos, sunsets, and photos full of one strong colour are not touched.
 
 The preview renders at screen resolution. Export re-decodes the original and renders it in tiles of at most 2048×1024, so a 48MP photo comes out at its original size. Where the browser can't hold a canvas that large (iOS), a built-in streaming JPEG encoder takes over.
 
@@ -90,6 +98,7 @@ The pipeline also accepts scene-linear float input (`FilmPipeline.setPreviewSour
 Code map:
 
 - `src/film/looks.ts`: every constant for every look, including the three that only the iPhone app offers so far. This is the file to edit when tuning.
+- `src/film/balance.ts`: the lamp light estimate, and the small EXIF reader that tells a dim room from daylight.
 - `src/film/shaders.ts`: the four fragment shaders.
 - `src/film/pipeline.ts`: render passes, caching, tile rendering.
 - `src/film/export.ts`, `src/film/jpeg.ts`: tiled export and the streaming JPEG encoder.
@@ -112,6 +121,8 @@ These use Playwright with Chromium at a 390×844 phone viewport. Playwright is n
 | Command | What it does |
 |---|---|
 | `npm run tune` | Runs every photo in `samples/` through every look. Output in `out/tune/<look>/`. Options: `--look alpine,dune`, `--only <name>`, `--edge 2048`, `--crop`, `--in <folder>`. |
+| `node scripts/exp.cjs <look> '<json>' <out dir> <photo> [more]` | Renders photos with a look and a patch of its constants, without editing `looks.ts`. For trying numbers quickly. |
+| `python3 scripts/sync-looks.py` | Copies every film's constants from `src/film/looks.ts` into `ios/Engine/Look.swift`. Run it after tuning. |
 | `npm run grid` | Builds a comparison sheet per look in `out/grid/`: film scans, app output, phone originals. Run `tune` first. |
 | `node scripts/check-roundtrip.cjs <photo>` | Pass-through export. Fails if the output size differs from the input. Add `--encoder` to force the streaming encoder, `--maxtex=1024` to force small tiles. |
 | `node scripts/check-stages.cjs <photo>` | Switches each stage off in turn and reports how much the picture changes. |
@@ -119,7 +130,7 @@ These use Playwright with Chromium at a 390×844 phone viewport. Playwright is n
 | `node scripts/check-batch.cjs <photo> <photo> [more]` | Loads a batch, exports it, and checks that each file is full size and identical to exporting that photo alone, that the ZIP unzips, and that switching, removing and the sample photo work. |
 | `node scripts/make-demo.cjs [look]` | Rebuilds the film half of the landing screen's before/after. |
 
-The tuning loop: edit `src/film/looks.ts`, run `tune` and `grid`, compare the middle row of each sheet with the top row.
+The tuning loop: edit `src/film/looks.ts`, run `tune` and `grid`, compare the middle row of each sheet with the top row. `tune` takes `--balance auto|dim|off`: `auto` reads each photo's exposure data, `dim` treats every photo as a dim room, `off` skips the lamp light step.
 
 ## What has and hasn't been tested
 
@@ -177,9 +188,10 @@ The simulator has no camera. There the app uses the newest library photo as a st
 
 The film maths is the web pipeline ported to Core Image with three Metal kernels, working in linear light at 16-bit float.
 
-- `ios/Engine/Look.swift`: the constants for the eight films, copied from `src/film/looks.ts`. Change both together.
-- `ios/Engine/FilmKernels.metal`: tone curve, OKLCh hue bands, split toning, halation and grain.
-- `ios/Engine/FilmEngine.swift`: stage order, the halation map, JPEG output.
+- `ios/Engine/Look.swift`: the constants for the eight films. They are written from `src/film/looks.ts` by `python3 scripts/sync-looks.py`, so tune on the web and run that.
+- `ios/Engine/FilmKernels.metal`: tone curve, OKLCh hue bands, split toning, halation, bloom and grain.
+- `ios/Engine/FilmEngine.swift`: stage order, the halation and bloom maps, JPEG output.
+- `ios/Engine/Balance.swift`: the lamp light estimate. The camera measures it once per shot, the viewfinder every few frames, the library once per photo.
 - `ios/Negative/Camera.swift`, `FilmFeed.swift`, `CameraView.swift`: capture, the live film viewfinder, the camera screen.
 - `ios/Negative/Lab.swift`, `LabView.swift`, `PhotoViewer.swift`, `Developer.swift`: the library, batch develop, undo, the single-photo viewer, and writing edits back to Photos.
 
@@ -216,17 +228,16 @@ Each run uses the current time as the build number, so builds never clash. The w
 Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5):
 
 - The project builds.
-- Each of the seven films, rendered natively, matches the web app's render of the same photo: 1.4 to 1.8 levels out of 255 on average.
+- Each of the eight films, rendered natively, matches the web app's render of the same photo: 1.5 to 1.9 levels out of 255 on average, and no region of the picture more than 4.6 levels off. This covers the reworked films, the colour-keeping highlight curve, halation from light sources only, and bloom.
+- Lamp light: a warm lamp cast in a dim room is half corrected, daylight and photos with no exposure data are left alone, only lamp-coloured casts are touched, and the correction changes the developed photo.
 - The sliding film strip and the scrolling film row, seen in the simulator screenshots: the loaded film sits in the middle, and tapping a name moves the strip.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
 - The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Salt, open one in the viewer, preview it in another film, then undo the batch.
 
 Not tested:
 
-- Acacia in the app. It was added after the last build check, so it has not been compiled or compared with the web render.
-- The per-region colour check in its current form. The old version read coarse grain as a colour difference and failed Ember at exactly its limit of 8 levels, while averaging the saved renders properly gives 1 to 2.3 levels for every film. The check now averages properly, with a limit of 6, and has not been run since.
-- The new film names on screen. The last build check ran just before the rename, which only changes text.
 - Sliding the strip with a finger. The simulator run only tapped names.
+- Lamp light on a real phone: whether the viewfinder eases into the correction smoothly, and how it looks on real lamp-lit rooms beyond the one test photo.
 - Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
 - The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
 - Developing a single photo from the viewer, and its Back to original button.
