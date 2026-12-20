@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import Photos
 import UIKit
 
@@ -7,6 +8,8 @@ final class Thumbs {
     static let shared = Thumbs()
 
     private let cache = NSCache<NSString, UIImage>()
+    /// Scene brightness per photo, for the colour correction. NaN means the file has none.
+    private let scenes = NSCache<NSString, NSNumber>()
     private let queue = DispatchQueue(label: "negative.thumbs", qos: .userInitiated, attributes: .concurrent)
 
     init() {
@@ -28,9 +31,10 @@ final class Thumbs {
             cache.setObject(base, forKey: key)
             return base
         }
+        let scene = await brightness(of: asset)
         let developed: UIImage = await withCheckedContinuation { continuation in
             queue.async {
-                continuation.resume(returning: Self.develop(base, look: look) ?? base)
+                continuation.resume(returning: Self.develop(base, look: look, brightness: scene) ?? base)
             }
         }
         cache.setObject(developed, forKey: key)
@@ -41,12 +45,40 @@ final class Thumbs {
         cache.removeAllObjects()
     }
 
-    private static func develop(_ image: UIImage, look: Look) -> UIImage? {
+    private static func develop(_ image: UIImage, look: Look, brightness: Float?) -> UIImage? {
         guard let cg = image.cgImage else { return nil }
         let source = CIImage(cgImage: cg).oriented(CGImagePropertyOrientation(image.imageOrientation))
         let engine = FilmEngine.shared
-        guard let out = engine.cgImage(engine.develop(source, look: look)) else { return nil }
+        // The same colour correction the developed photo will get, so the preview tells the truth.
+        let balance = Balance.gains(for: source, brightness: brightness, context: engine.context)
+        guard let out = engine.cgImage(engine.develop(source, look: look, balance: balance)) else { return nil }
         return UIImage(cgImage: out)
+    }
+
+    /// The scene brightness the camera recorded in the photo's file. Only reads files that
+    /// are on the phone: a preview is not worth an iCloud download.
+    private func brightness(of asset: PHAsset) async -> Float? {
+        let key = asset.localIdentifier as NSString
+        if let hit = scenes.object(forKey: key) { return hit.floatValue.isNaN ? nil : hit.floatValue }
+        let value: Float? = await withCheckedContinuation { continuation in
+            let options = PHImageRequestOptions()
+            options.version = .original
+            options.isNetworkAccessAllowed = false
+            var answered = false
+            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
+                guard !answered else { return }
+                answered = true
+                guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+                else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: Balance.brightness(from: properties))
+            }
+        }
+        scenes.setObject(NSNumber(value: value ?? .nan), forKey: key)
+        return value
     }
 
     private func request(_ asset: PHAsset, side: CGFloat, original: Bool, whole: Bool) async -> UIImage? {

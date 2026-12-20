@@ -42,7 +42,11 @@ final class FilmEngine {
     ///   - seed: Changes the grain pattern. Use a different value per video frame.
     ///   - draft: Skips the softening blur. For the live viewfinder, where frames are
     ///     small enough that it wouldn't show and every pass costs frame rate.
-    func develop(_ source: CIImage, look: Look, adjust: Adjust = Adjust(), seed: UInt32 = 17, draft: Bool = false) -> CIImage {
+    ///   - balance: The photo's own colour correction, from `Balance`. Goes in ahead of the film.
+    func develop(
+        _ source: CIImage, look: Look, adjust: Adjust = Adjust(), seed: UInt32 = 17, draft: Bool = false,
+        balance: SIMD3<Float> = Balance.none
+    ) -> CIImage {
         let placed = source.extent
         guard !placed.isInfinite, placed.width >= 1, placed.height >= 1 else { return source }
 
@@ -60,7 +64,7 @@ final class FilmEngine {
         }
 
         // Stages 3 and 4: tone and colour.
-        let u = Uniforms(look: look, adjust: adjust)
+        let u = Uniforms(look: look, adjust: adjust, balance: balance)
         guard let dev = developKernel.apply(extent: extent, arguments: [
             soft, u.misc, u.wb, u.curve, u.black, u.shadowTint, u.highTint,
             u.hueA, u.hueB, u.chromaA, u.chromaB, u.lightA, u.lightB,
@@ -122,13 +126,13 @@ private struct Uniforms {
     let shadowTint: CIVector, highTint: CIVector
     let hueA: CIVector, hueB: CIVector, chromaA: CIVector, chromaB: CIVector, lightA: CIVector, lightB: CIVector
 
-    init(look: Look, adjust: Adjust) {
+    init(look: Look, adjust: Adjust, balance: SIMD3<Float>) {
         let gain = powf(2, look.exposure + adjust.exposure)
         misc = Self.vec4(gain, look.shadowRange, look.saturation, look.density)
 
         // Warmth trades red against blue around the look's own balance.
         let k = adjust.warmth * 0.16
-        wb = Self.vec3([look.wb.x * (1 + k), look.wb.y, look.wb.z * (1 - k)])
+        wb = Self.vec3([look.wb.x * (1 + k) * balance.x, look.wb.y * balance.y, look.wb.z * (1 - k) * balance.z])
         curve = Self.vec4(look.contrast, look.pivot, look.knee, look.white)
 
         // Shadows: 0 keeps the look's own floor (warm brown-black in every reference set).

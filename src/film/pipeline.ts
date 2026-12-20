@@ -31,6 +31,8 @@ export interface RenderSettings {
   adjust: Adjust;
   stages: Stages;
   showOriginal: boolean;
+  /** The lab's colour correction for this photo (see balance.ts). Leave out for none. */
+  balance?: Vec3;
 }
 
 /** A rectangle in normalized source coordinates (0..1, origin top-left). */
@@ -191,7 +193,7 @@ export class FilmPipeline {
     const { look, adjust, stages } = s;
     const frame = `${this.sourceId}|${rect.join(',')}|${w}x${h}`;
     const softKey = `${frame}|${stages.soften ? look.soften : 0}`;
-    const grade = JSON.stringify([look, adjust.exposure, adjust.warmth, adjust.shadows, stages.tone, stages.color]);
+    const grade = JSON.stringify([look, adjust.exposure, adjust.warmth, adjust.shadows, stages.tone, stages.color, s.balance]);
     const devKey = `${softKey}|${grade}`;
     const halOn = stages.halation && look.halation.amount * adjust.halation > 0 && !s.showOriginal;
     // The halation map depends on the crop, not on the canvas size, so a resize keeps it.
@@ -423,7 +425,9 @@ export class FilmPipeline {
     this.u1f(p, 'u_gain', Math.pow(2, look.exposure + adjust.exposure));
     // Warmth trades red against blue around the look's own balance.
     const k = adjust.warmth * 0.16;
-    this.u3(p, 'u_wb', [look.wb[0] * (1 + k), look.wb[1], look.wb[2] * (1 - k)]);
+    // The photo's own colour correction goes in ahead of the film's balance.
+    const bal = s.balance ?? [1, 1, 1];
+    this.u3(p, 'u_wb', [look.wb[0] * (1 + k) * bal[0], look.wb[1] * bal[1], look.wb[2] * (1 - k) * bal[2]]);
     this.u1f(p, 'u_contrast', look.contrast);
     this.u1f(p, 'u_pivot', look.pivot);
     this.u1f(p, 'u_knee', look.knee);
