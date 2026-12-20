@@ -22,21 +22,17 @@ final class Lab: NSObject, ObservableObject {
     private enum Keys {
         static let look = "look"
         static let ledger = "ledger"
-        static let marker = "marker"
-        static let token = "token"
     }
 
     @Published private(set) var access: PHAuthorizationStatus
     @Published private(set) var days: [Day] = []
-    /// Photos that arrived since the last develop and haven't been developed. Selected by default.
-    @Published private(set) var fresh: Set<String> = []
     /// Photo id to the film it was developed in.
     @Published private(set) var ledger: [String: String]
     @Published var lookID: String {
         didSet { defaults.set(lookID, forKey: Keys.look) }
     }
-    @Published private(set) var skipped: Set<String> = []
-    @Published private(set) var included: Set<String> = []
+    /// The ticked photos. Nothing is ticked until the user ticks it.
+    @Published private(set) var ticked: Set<String> = []
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var hasMore = false
     @Published private(set) var canUndo = false
@@ -110,51 +106,11 @@ final class Lab: NSObject, ObservableObject {
         }
         if let current, !bucket.isEmpty { grouped.append(Day(id: current, assets: bucket)) }
         days = grouped
-
-        // What counts as new: taken or added since the last develop. On the very
-        // first run there is no "last time", so it is the most recent day.
-        var new = Set<String>()
-        if let marker = defaults.object(forKey: Keys.marker) as? Date {
-            let added = addedSinceLastDevelop()
-            for asset in all where !isDeveloped(asset) {
-                if (asset.creationDate ?? .distantPast) > marker || added.contains(asset.localIdentifier) {
-                    new.insert(asset.localIdentifier)
-                }
-            }
-        } else if let latest = grouped.first {
-            for asset in latest.assets where !isDeveloped(asset) { new.insert(asset.localIdentifier) }
-        }
-        fresh = new
     }
 
     func loadMore() {
         limit += 600
         reload()
-    }
-
-    /// Photos added to the library since the last develop, whatever their capture
-    /// date. This is what catches photos someone sent you from last week.
-    private func addedSinceLastDevelop() -> Set<String> {
-        guard access == .authorized,
-              let data = defaults.data(forKey: Keys.token),
-              let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: PHPersistentChangeToken.self, from: data),
-              let changes = try? PHPhotoLibrary.shared().fetchPersistentChanges(since: token)
-        else { return [] }
-        var ids = Set<String>()
-        for change in changes {
-            if let details = try? change.changeDetails(for: PHObjectType.asset) {
-                ids.formUnion(details.insertedLocalIdentifiers)
-            }
-        }
-        return ids
-    }
-
-    private func rememberNow() {
-        defaults.set(Date(), forKey: Keys.marker)
-        if access == .authorized,
-           let data = try? NSKeyedArchiver.archivedData(withRootObject: PHPhotoLibrary.shared().currentChangeToken, requiringSecureCoding: true) {
-            defaults.set(data, forKey: Keys.token)
-        }
     }
 
     // MARK: Selection
@@ -170,9 +126,7 @@ final class Lab: NSObject, ObservableObject {
     }
 
     func isSelected(_ asset: PHAsset) -> Bool {
-        let id = asset.localIdentifier
-        if included.contains(id) { return true }
-        return fresh.contains(id) && !skipped.contains(id)
+        ticked.contains(asset.localIdentifier)
     }
 
     /// Every photo on the contact sheet, newest first.
@@ -185,26 +139,25 @@ final class Lab: NSObject, ObservableObject {
     var selected: [PHAsset] { order.filter(isSelected) }
     var selectedCount: Int { order.reduce(0) { $0 + (isSelected($1) ? 1 : 0) } }
 
-    /// A photo to show the films on: the first one waiting, or the newest in the library.
+    /// A photo to show the films on: the first one ticked, or the newest in the library.
     var sample: PHAsset? { order.first(where: isSelected) ?? order.first }
 
     func toggle(_ asset: PHAsset) {
         set(asset, selected: !isSelected(asset))
     }
 
+    /// Ticks a day's photos that aren't developed yet, or unticks the whole day.
     func set(_ day: Day, selected: Bool) {
-        for asset in day.assets { set(asset, selected: selected) }
+        for asset in day.assets where !selected || !isDeveloped(asset) { set(asset, selected: selected) }
     }
 
     func set(_ asset: PHAsset, selected: Bool) {
         guard !isBusy else { return }
         let id = asset.localIdentifier
         if selected {
-            skipped.remove(id)
-            if !fresh.contains(id) { included.insert(id) }
+            ticked.insert(id)
         } else {
-            included.remove(id)
-            if fresh.contains(id) { skipped.insert(id) }
+            ticked.remove(id)
         }
         settle()
     }
@@ -228,7 +181,7 @@ final class Lab: NSObject, ObservableObject {
         guard !batch.isEmpty else { return }
         let recipe = Recipe(look: lookID)
         job = Task {
-            await run(batch, recipe: recipe, isBatch: true)
+            await run(batch, recipe: recipe)
             job = nil
         }
     }
@@ -237,7 +190,7 @@ final class Lab: NSObject, ObservableObject {
     func develop(_ asset: PHAsset, in look: Look) {
         guard job == nil else { return }
         job = Task {
-            await run([asset], recipe: Recipe(look: look.id), isBatch: false)
+            await run([asset], recipe: Recipe(look: look.id))
             job = nil
         }
     }
@@ -252,9 +205,7 @@ final class Lab: NSObject, ObservableObject {
         job?.cancel()
     }
 
-    /// - Parameter isBatch: True for the Develop button. A batch moves the
-    ///   "since last time" line; a single photo from the viewer doesn't.
-    private func run(_ batch: [PHAsset], recipe: Recipe, isBatch: Bool) async {
+    private func run(_ batch: [PHAsset], recipe: Recipe) async {
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
 
@@ -301,16 +252,8 @@ final class Lab: NSObject, ObservableObject {
             for id in saved { ledger[id] = recipe.look }
             defaults.set(ledger, forKey: Keys.ledger)
             lastBatch = saved
-            if isBatch {
-                rememberNow()
-                skipped = []
-                included = []
-            } else {
-                for id in saved {
-                    skipped.remove(id)
-                    included.remove(id)
-                }
-            }
+            // Developed photos leave the queue. One that couldn't be read, or was stopped short of, stays ticked.
+            ticked.subtract(saved)
             reload()
         }
 
@@ -330,7 +273,7 @@ final class Lab: NSObject, ObservableObject {
         let ids = lastBatch
         job = Task {
             if await revert(ids) {
-                included.formUnion(ids)
+                ticked.formUnion(ids)
                 lastBatch = []
             }
             job = nil

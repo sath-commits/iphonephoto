@@ -80,6 +80,7 @@ final class DevelopFlowTests: XCTestCase {
         sleep(3)
         shot("6-lab")
         print("UIFLOW develop label: \(develop.label)")
+        XCTAssertFalse(develop.isEnabled, "photos were ticked without anyone ticking them")
         if !develop.isEnabled {
             let unticked = app.buttons.matching(identifier: "unticked")
             print("UIFLOW unticked: \(unticked.count)")
