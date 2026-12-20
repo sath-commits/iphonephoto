@@ -13,6 +13,15 @@ static inline float lumaOf(float3 c) {
     return dot(c, float3(0.2126f, 0.7152f, 0.0722f));
 }
 
+// How much of a light source a point of the photo is, as shot. White light is judged by
+// its luminance. A saturated light, a red tail lamp or a neon sign, is judged by its
+// strongest channel, since it can be clipped and still have little luminance.
+static inline float lightLevel(float3 c) {
+    float hi = max(c.r, max(c.g, c.b));
+    float lo = min(c.r, min(c.g, c.b));
+    return mix(lumaOf(c), hi, (hi - lo) / max(hi, 1e-4f));
+}
+
 static inline float3 toOklab(float3 c) {
     float l = 0.4122214708f * c.r + 0.5363325363f * c.g + 0.0514459929f * c.b;
     float m = 0.2119034982f * c.r + 0.6806995451f * c.g + 0.1073969566f * c.b;
@@ -39,9 +48,8 @@ static inline float3 fromOklab(float3 c) {
 
 // Soft-shouldered curve with adjustable slope around a pivot.
 // curve = (contrast, pivot, knee, white)
-static inline float3 toneCurve(float3 x, float4 curve) {
+static inline float3 curveOf(float3 x, float4 curve) {
     float contrast = curve.x, pivot = curve.y, knee = curve.z, white = curve.w;
-    x = max(x, float3(0.0f));
     float3 y = pivot * pow(x / pivot, float3(contrast));
     float range = white - knee;
     float3 over = max(y - float3(knee), float3(0.0f));
@@ -49,13 +57,25 @@ static inline float3 toneCurve(float3 x, float4 curve) {
     return mix(y, shoulder, step(float3(knee), y));
 }
 
+// The curve run on each channel alone squeezes bright colours toward grey, which is how a
+// pale sky ends up white. Run on the strongest channel, with the others kept in proportion,
+// it holds the colour all the way up. `keep` mixes the two.
+static inline float3 toneCurve(float3 x, float4 curve, float keep) {
+    x = max(x, float3(0.0f));
+    float3 each = curveOf(x, curve);
+    float top = max(x.r, max(x.g, x.b));
+    float3 kept = x * (curveOf(float3(top), curve).r / max(top, 1e-5f));
+    return mix(each, kept, keep);
+}
+
 // Stages 3 and 4: exposure, white balance, tone curve, film colour, black floor.
 // misc = (gain, shadowRange, saturation, density)
 // hue*/chroma*/light* hold the eight hue bands, four per vector.
+// keep = how much of their colour bright areas hold through the shoulder.
 float4 filmDevelop(sample_t s, float4 misc, float3 wb, float4 curve, float3 black,
                    float3 shadowTint, float3 highTint,
                    float4 hueA, float4 hueB, float4 chromaA, float4 chromaB,
-                   float4 lightA, float4 lightB) {
+                   float4 lightA, float4 lightB, float keep) {
     const float centers[8] = { 25.0f, 55.0f, 100.0f, 140.0f, 195.0f, 255.0f, 305.0f, 345.0f };
     float3 bands[8] = {
         float3(hueA.x, chromaA.x, lightA.x), float3(hueA.y, chromaA.y, lightA.y),
@@ -66,7 +86,7 @@ float4 filmDevelop(sample_t s, float4 misc, float3 wb, float4 curve, float3 blac
     float gain = misc.x, shadowRange = misc.y, sat = misc.z, density = misc.w;
 
     float3 c = s.rgb * gain * wb;
-    c = toneCurve(c, curve);
+    c = toneCurve(c, curve, keep);
 
     // Per-hue shifts and chroma in OKLCh.
     float3 lab = toOklab(c);
@@ -87,7 +107,10 @@ float4 filmDevelop(sample_t s, float4 misc, float3 wb, float4 curve, float3 blac
     }
     float gate = smoothstep(0.0f, 0.03f, chroma);   // leave neutrals alone
     hue += adj.x * gate;
-    float chroma2 = chroma * mix(1.0f, adj.y, gate) * sat;
+    // A band that mutes a colour mutes it where it is strong. Pale colour, such as an
+    // overcast sky, keeps the little it has instead of being scrubbed to grey.
+    float muting = smoothstep(0.02f, 0.18f, chroma);
+    float chroma2 = chroma * mix(1.0f, adj.y, adj.y < 1.0f ? muting : gate) * sat;
     lab.x *= mix(1.0f, adj.z, gate * smoothstep(0.0f, 0.08f, chroma));
     lab.yz = chroma2 * float2(cos(hue), sin(hue));
     c = max(fromOklab(lab), float3(0.0f));
@@ -110,10 +133,13 @@ float4 filmDevelop(sample_t s, float4 misc, float3 wb, float4 curve, float3 blac
     return float4(c, s.a);
 }
 
-// Keeps only the highlights, ready to be blurred into the halation map.
-float4 filmIsolate(sample_t s, float threshold, float knee) {
+// Keeps only the light sources, ready to be blurred into the halation map.
+// `s` is the developed frame, `shot` the same frame as the camera made it. Halation
+// comes from what the camera clipped: lamps, the sun, glints. A pale sky that the
+// film has merely brightened is not a light source.
+float4 filmIsolate(sample_t s, sample_t shot, float threshold, float knee) {
     float3 c = max(s.rgb, float3(0.0f));
-    c *= smoothstep(threshold, threshold + knee, lumaOf(c));
+    c *= smoothstep(threshold, threshold + knee, lightLevel(max(shot.rgb, float3(0.0f))));
     return float4(c, s.a);
 }
 
@@ -150,12 +176,13 @@ static inline float4 grainLayer(float2 p, uint seed) {
     return acc * rsqrt(w2 / 12.0f);
 }
 
-// Stages 5 and 6: halation, grain, then the blend with the original.
+// Stages 5 and 6: halation, bloom, grain, then the blend with the original.
+// bloomS = a softly blurred copy of the developed frame, bloom = how much of it to mix in
 // halP   = (tint r, tint g, tint b, amount)
 // grainA = (amount, cells, chroma, seed)
 // grainB = (shadows, highlights, frame long edge in pixels, strength)
-float4 filmFinish(sample_t filmS, sample_t halS, sample_t origS,
-                  float4 halP, float4 grainA, float4 grainB, float halThreshold,
+float4 filmFinish(sample_t filmS, sample_t halS, sample_t bloomS, sample_t origS,
+                  float4 halP, float4 grainA, float4 grainB, float halThreshold, float bloom,
                   destination dest) {
     float3 film = filmS.rgb;
     float frameLong = grainB.z;
@@ -166,8 +193,15 @@ float4 filmFinish(sample_t filmS, sample_t halS, sample_t origS,
         // contributes so only the spill past a bright edge is added.
         float spread = lumaOf(halS.rgb);
         float fl = lumaOf(film);
-        float own = fl * smoothstep(halThreshold, halThreshold + 0.35f, fl);
+        // 0.14 is the ramp the halation map is built with (FilmEngine.halationKnee).
+        float own = fl * smoothstep(halThreshold, halThreshold + 0.14f, lightLevel(max(origS.rgb, float3(0.0f))));
         film += halP.rgb * max(spread - own, 0.0f) * halP.w;
+    }
+
+    if (bloom > 0.0f) {
+        // Part of the light spreads a short way, as it does inside an emulsion. It takes the
+        // hard edge off phone detail and lets bright areas glow into their surroundings.
+        film = mix(film, max(bloomS.rgb, float3(0.0f)), bloom);
     }
 
     if (grainA.x > 0.0f) {

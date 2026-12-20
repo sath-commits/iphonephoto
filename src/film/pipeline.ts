@@ -56,6 +56,10 @@ interface Program {
 }
 
 const HAL_LONG_EDGE = 384;
+/** Width of the ramp above a look's halation threshold. The shaders use the same number. */
+const HAL_KNEE = 0.14;
+/** Long edge of the bloom map. Finer than the halation map, since the bloom is a narrow blur. */
+const BLOOM_LONG_EDGE = 768;
 
 export class FilmPipeline {
   readonly gl: WebGL2RenderingContext;
@@ -196,16 +200,19 @@ export class FilmPipeline {
     const grade = JSON.stringify([look, adjust.exposure, adjust.warmth, adjust.shadows, stages.tone, stages.color, s.balance]);
     const devKey = `${softKey}|${grade}`;
     const halOn = stages.halation && look.halation.amount * adjust.halation > 0 && !s.showOriginal;
-    // The halation map depends on the crop, not on the canvas size, so a resize keeps it.
-    const halKey = `${this.sourceId}|${rect.join(',')}|${grade}`;
+    const bloomOn = stages.soften && look.bloom.amount > 0 && !s.showOriginal;
+    // The halation and bloom maps depend on the crop, not on the canvas size, so a resize keeps them.
+    const halKey = `${this.sourceId}|${rect.join(',')}|${grade}|${halOn}|${bloomOn}`;
 
     // A draft frame (mid-drag on a slow GPU) keeps the previous glow; it is rebuilt on release.
-    if (halOn && halKey !== this.halKey && !(draft && this.halKey !== '')) {
-      this.buildHalation(s, crop, w / h);
+    if ((halOn || bloomOn) && halKey !== this.halKey && !(draft && this.halKey !== '')) {
+      if (halOn) this.buildHalation(s, crop, w / h);
+      if (bloomOn) this.buildBloom(s, crop, w / h);
       this.halKey = halKey;
-    } else if (!this.targets.has('halA')) {
-      this.target('halA', 4, 4, true); // finish() binds it even when halation is off
     }
+    // finish() binds both maps even when their stage is off.
+    if (!this.targets.has('halA')) this.target('halA', 4, 4, true);
+    if (!this.targets.has('bloomA')) this.target('bloomA', 4, 4, true);
     if (devKey !== this.devKey) {
       this.develop(s, this.previewTex, rect, w, h, Math.max(w, h), softKey === this.softKey);
       this.softKey = softKey;
@@ -233,6 +240,7 @@ export class FilmPipeline {
   beginExport(s: RenderSettings, crop: UvRect, frameAspect: number): void {
     this.invalidate();
     this.buildHalation(s, crop, frameAspect);
+    this.buildBloom(s, crop, frameAspect);
   }
 
   /**
@@ -348,6 +356,7 @@ export class FilmPipeline {
     const gl = this.gl;
     const dev = this.targets.get('b')!;
     const hal = this.targets.get('halA')!;
+    const bloom = this.targets.get('bloomA')!;
     const { look, adjust, stages } = s;
     const frameLong = Math.max(frameW, frameH);
 
@@ -357,10 +366,13 @@ export class FilmPipeline {
     this.bind(0, dev.tex);
     this.bind(1, src);
     this.bind(2, hal.tex);
+    this.bind(3, bloom.tex);
     const p = 'final';
     this.u1i(p, 'u_dev', 0);
     this.u1i(p, 'u_src', 1);
     this.u1i(p, 'u_hal', 2);
+    this.u1i(p, 'u_bloom', 3);
+    this.u1f(p, 'u_bloomAmount', stages.soften ? look.bloom.amount : 0);
     this.u4(p, 'u_srcRect', srcRect);
     this.u4(p, 'u_frameRect', frameRect);
     this.u2(p, 'u_frameAspect', frameW / frameLong, frameH / frameLong);
@@ -403,6 +415,24 @@ export class FilmPipeline {
     this.blur(b, a, 0, sigma * 1.6, -1);
   }
 
+  /**
+   * Bloom prep: develop a small copy of the whole frame and blur it a little.
+   * finish() mixes some of it back in, the way light spreads inside an emulsion.
+   */
+  private buildBloom(s: RenderSettings, crop: UvRect, frameAspect: number): void {
+    const w = frameAspect >= 1 ? BLOOM_LONG_EDGE : Math.max(1, Math.round(BLOOM_LONG_EDGE * frameAspect));
+    const h = frameAspect >= 1 ? Math.max(1, Math.round(BLOOM_LONG_EDGE / frameAspect)) : BLOOM_LONG_EDGE;
+    const a = this.target('bloomA', w, h, true);
+    const b = this.target('bloomB', w, h, true);
+    this.use('develop', a);
+    this.bind(0, this.previewTex!);
+    this.developUniforms(s, [crop.x, crop.y, crop.w, crop.h], false);
+    this.draw('bloom develop');
+    const sigma = Math.max(0.5, s.look.bloom.radius * BLOOM_LONG_EDGE);
+    this.blur(a, b, sigma, 0, -1);
+    this.blur(b, a, 0, sigma, -1);
+  }
+
   private blur(from: Target, to: Target, sx: number, sy: number, threshold: number): void {
     this.use('blur', to);
     this.bind(0, from.tex);
@@ -410,7 +440,7 @@ export class FilmPipeline {
     this.u2('blur', 'u_dir', sx > 0 ? 1 / from.w : 0, sy > 0 ? 1 / from.h : 0);
     this.u1f('blur', 'u_sigma', Math.max(sx, sy));
     this.u1f('blur', 'u_threshold', threshold);
-    this.u1f('blur', 'u_knee', 0.35);
+    this.u1f('blur', 'u_knee', HAL_KNEE);
     this.draw(`blur ${to.w}x${to.h}`);
   }
 
@@ -432,6 +462,7 @@ export class FilmPipeline {
     this.u1f(p, 'u_pivot', look.pivot);
     this.u1f(p, 'u_knee', look.knee);
     this.u1f(p, 'u_white', look.white);
+    this.u1f(p, 'u_keep', look.keep);
     // Shadows: 0 keeps the look's own floor (warm brown-black in every reference set).
     // Positive values swing the floor and the low-mid tint to green-cyan, negative values warmer.
     const t = Math.min(1, Math.abs(adjust.shadows));

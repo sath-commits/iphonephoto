@@ -27,6 +27,14 @@ ${
 #define LOAD(c) ((c) * (c))`
 }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// How much of a light source a point of the photo is, as shot. White light is judged by
+// its luminance. A saturated light, a red tail lamp or a neon sign, is judged by its
+// strongest channel, since it can be clipped and still have little luminance.
+float lightLevel(vec3 c) {
+  float hi = max(c.r, max(c.g, c.b));
+  float lo = min(c.r, min(c.g, c.b));
+  return mix(luma(c), hi, (hi - lo) / max(hi, 1e-4));
+}
 `;
 
 /** Stage 1 (GPU half): copy a region of the source into a linear float target. */
@@ -59,9 +67,13 @@ void main() {
   float wsum = 0.0;
   for (int i = -r; i <= r; i++) {
     float w = exp(-float(i * i) * inv);
-    vec3 c = LOAD(texture(u_tex, v_uv + u_dir * float(i)).rgb);
+    vec4 t = texture(u_tex, v_uv + u_dir * float(i));
+    vec3 c = LOAD(t.rgb);
     if (u_threshold >= 0.0) {
-      c *= smoothstep(u_threshold, u_threshold + u_knee, luma(c));
+      // Alpha is how much of a light source this point was in the photo as shot (see DEVELOP).
+      // Halation comes from what the camera clipped: lamps, the sun, glints. A pale sky
+      // that the film has merely brightened is not a light source.
+      c *= smoothstep(u_threshold, u_threshold + u_knee, t.a);
     }
     acc += w * c;
     wsum += w;
@@ -86,6 +98,7 @@ uniform float u_contrast;
 uniform float u_pivot;
 uniform float u_knee;
 uniform float u_white;
+uniform float u_keep;
 uniform vec3 u_black;
 
 uniform vec3 u_shadowTint;
@@ -121,13 +134,23 @@ vec3 fromOklab(vec3 c) {
 }
 
 // Soft-shouldered curve with adjustable slope around a pivot.
-vec3 toneCurve(vec3 x) {
-  x = max(x, 0.0);
+vec3 curve(vec3 x) {
   vec3 y = u_pivot * pow(x / u_pivot, vec3(u_contrast));
   float range = u_white - u_knee;
   vec3 over = max(y - u_knee, 0.0);
   vec3 shoulder = u_knee + range * (1.0 - exp(-over / range));
   return mix(y, shoulder, step(u_knee, y));
+}
+
+// The curve run on each channel alone squeezes bright colours toward grey, which is how a
+// pale sky ends up white. Run on the strongest channel, with the others kept in proportion,
+// it holds the colour all the way up. u_keep mixes the two.
+vec3 toneCurve(vec3 x) {
+  x = max(x, 0.0);
+  vec3 each = curve(x);
+  float top = max(x.r, max(x.g, x.b));
+  vec3 kept = x * (curve(vec3(top)).r / max(top, 1e-5));
+  return mix(each, kept, u_keep);
 }
 
 // Interpolate the per-hue adjustment for hue h (degrees, 0..360).
@@ -149,6 +172,7 @@ vec3 bandAt(float h) {
 void main() {
   vec3 c = texture(u_tex, u_uvRect.xy + v_uv * u_uvRect.zw).rgb;
   if (u_loadEncoded) c = LOAD(c);
+  float shot = lightLevel(c);   // kept in alpha for the halation map
 
   if (u_stageTone) {
     c *= u_gain * u_wb;
@@ -163,7 +187,10 @@ void main() {
     vec3 adj = bandAt(mod(degrees(hue), 360.0));
     float gate = smoothstep(0.0, 0.03, chroma);   // leave neutrals alone
     hue += adj.x * gate;
-    float chroma2 = chroma * mix(1.0, adj.y, gate) * u_sat;
+    // A band that mutes a colour mutes it where it is strong. Pale colour, such as an
+    // overcast sky, keeps the little it has instead of being scrubbed to grey.
+    float muting = smoothstep(0.02, 0.18, chroma);
+    float chroma2 = chroma * mix(1.0, adj.y, adj.y < 1.0 ? muting : gate) * u_sat;
     lab.x *= mix(1.0, adj.z, gate * smoothstep(0.0, 0.08, chroma));
     lab.yz = chroma2 * vec2(cos(hue), sin(hue));
     c = max(fromOklab(lab), 0.0);
@@ -186,7 +213,7 @@ void main() {
     c = u_black + (1.0 - u_black) * c;
   }
 
-  o_color = vec4(STORE(c), 1.0);
+  o_color = vec4(STORE(c), shot);
 }`;
 
 /** Stages 5 to 7: add halation, grain, blend with the original, encode to sRGB. */
@@ -196,6 +223,8 @@ export const FINAL = (f: boolean) =>
 uniform sampler2D u_dev;      // developed image (intermediate target)
 uniform sampler2D u_src;      // original source, for strength blend and compare
 uniform sampler2D u_hal;      // halation map for the whole frame
+uniform sampler2D u_bloom;    // softly blurred developed frame
+uniform float u_bloomAmount;
 uniform vec4 u_srcRect;
 uniform vec4 u_frameRect;     // where this output sits inside the frame (xy offset, zw scale)
 uniform vec2 u_frameAspect;   // frame w,h divided by its long edge
@@ -214,6 +243,8 @@ uniform float u_grainCells;
 uniform float u_grainChroma;
 uniform float u_grainShadows;
 uniform float u_grainHighlights;
+
+const float HAL_KNEE = 0.14;   // the same ramp the halation map is built with
 
 uint pcg(uint v) {
   uint s = v * 747796405u + 2891336453u;
@@ -264,8 +295,14 @@ void main() {
     // contributes so only the spill past a bright edge is added: a red-orange
     // fringe on the dark side, not a tint over the whole bright area.
     float spread = luma(LOAD(texture(u_hal, frameUv).rgb));
-    float own = luma(film) * smoothstep(u_halThreshold, u_halThreshold + 0.35, luma(film));
+    float own = luma(film) * smoothstep(u_halThreshold, u_halThreshold + HAL_KNEE, lightLevel(orig));
     film += u_halTint * max(spread - own, 0.0) * u_halAmount;
+  }
+
+  if (u_bloomAmount > 0.0) {
+    // Bloom: part of the light spreads a short way, as it does inside an emulsion. It takes
+    // the hard edge off phone detail and lets bright areas glow into their surroundings.
+    film = mix(film, LOAD(texture(u_bloom, frameUv).rgb), u_bloomAmount);
   }
 
   if (u_stageGrain) {
