@@ -79,7 +79,7 @@ Processing is in linear light on 16-bit float render targets, in this order:
 4. Exposure, then a film tone curve with a soft shoulder and a tinted black floor. The shoulder mostly works on the strongest channel and keeps the others in proportion, so a pale sky keeps its colour instead of fading to white (`keep` in a look).
 5. Colour: white balance, per-hue shifts in OKLCh (eight hue bands), density-style saturation, split toning. A band that mutes a colour mutes it where it is strong and leaves pale colour alone.
 6. Halation: the light sources in the photo as shot (lamps, the sun, glints, anything the camera clipped) are blurred wide, tinted red-orange, and only the spill past their edges is added back. A sky the film has merely brightened does not glow.
-7. Bloom: a share of the light is spread a short way (0.4% of the frame), as it does inside an emulsion. It takes the hard edge off phone detail.
+7. Bloom: a small share of the light (about a tenth) is spread a short way, 0.4% of the frame, as it does inside an emulsion. It is kept light on purpose: the film scans the looks are tuned to are sharp, with fine grain, and more bloom or grain than this reads as an effect.
 8. Grain: procedural, sized relative to frame width, mostly luminance, strongest in midtones.
 9. Encode to sRGB, optional 3:2 crop.
 

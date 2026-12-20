@@ -120,9 +120,9 @@ const alpine: Look = {
     B(-12, 0.65, 1.0), // purple
     B(0, 0.85, 1.0), // magenta
   ],
-  bloom: { amount: 0.24, radius: 0.004 },
+  bloom: { amount: 0.1, radius: 0.004 },
   halation: { amount: 0.5, threshold: 0.86, radius: 0.006, tint: [1.0, 0.3, 0.08] },
-  grain: { amount: 0.048, cells: 2500, chroma: 0.36, shadows: 0.5, highlights: 0.34 },
+  grain: { amount: 0.034, cells: 2600, chroma: 0.28, shadows: 0.45, highlights: 0.28 },
 };
 
 /**
@@ -157,9 +157,9 @@ const riviera: Look = {
     B(-20, 0.82, 1.0), // purple
     B(0, 0.95, 1.0), // magenta
   ],
-  bloom: { amount: 0.2, radius: 0.004 },
+  bloom: { amount: 0.08, radius: 0.004 },
   halation: { amount: 0.4, threshold: 0.86, radius: 0.006, tint: [1.0, 0.3, 0.08] },
-  grain: { amount: 0.042, cells: 2500, chroma: 0.46, shadows: 0.6, highlights: 0.3 },
+  grain: { amount: 0.03, cells: 2600, chroma: 0.36, shadows: 0.6, highlights: 0.25 },
 };
 
 /**
@@ -194,9 +194,9 @@ const dune: Look = {
     B(-10, 0.5, 1.0), // purple
     B(4, 0.8, 1.0), // magenta
   ],
-  bloom: { amount: 0.24, radius: 0.004 },
+  bloom: { amount: 0.1, radius: 0.004 },
   halation: { amount: 0.25, threshold: 0.86, radius: 0.007, tint: [1.0, 0.42, 0.14] },
-  grain: { amount: 0.034, cells: 2600, chroma: 0.3, shadows: 0.45, highlights: 0.28 },
+  grain: { amount: 0.02, cells: 2800, chroma: 0.2, shadows: 0.4, highlights: 0.2 },
 };
 
 /**
@@ -231,9 +231,9 @@ const coast: Look = {
     B(-14, 0.62, 1.0), // purple
     B(0, 0.85, 1.0), // magenta
   ],
-  bloom: { amount: 0.22, radius: 0.004 },
+  bloom: { amount: 0.1, radius: 0.004 },
   halation: { amount: 0.3, threshold: 0.86, radius: 0.006, tint: [1.0, 0.36, 0.12] },
-  grain: { amount: 0.038, cells: 2600, chroma: 0.34, shadows: 0.5, highlights: 0.34 },
+  grain: { amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.3 },
 };
 
 /**
@@ -269,9 +269,9 @@ const station: Look = {
     B(0, 1.0, 0.88), // purple
     B(0, 1.0, 0.98), // magenta
   ],
-  bloom: { amount: 0.2, radius: 0.004 },
+  bloom: { amount: 0.1, radius: 0.004 },
   halation: { amount: 0.3, threshold: 0.86, radius: 0.007, tint: [1.0, 1.0, 1.0] },
-  grain: { amount: 0.055, cells: 2200, chroma: 0.0, shadows: 0.65, highlights: 0.4 },
+  grain: { amount: 0.04, cells: 2300, chroma: 0.0, shadows: 0.6, highlights: 0.35 },
 };
 
 /**
@@ -307,9 +307,9 @@ const garden: Look = {
     B(-8, 0.78, 1.0), // purple
     B(4, 0.85, 1.0), // magenta
   ],
-  bloom: { amount: 0.3, radius: 0.004 },
+  bloom: { amount: 0.16, radius: 0.004 },
   halation: { amount: 0.3, threshold: 0.86, radius: 0.006, tint: [1.0, 0.36, 0.14] },
-  grain: { amount: 0.036, cells: 2600, chroma: 0.34, shadows: 0.5, highlights: 0.32 },
+  grain: { amount: 0.024, cells: 2700, chroma: 0.25, shadows: 0.45, highlights: 0.28 },
 };
 
 /**
@@ -345,9 +345,9 @@ const avenue: Look = {
     B(-6, 0.95, 1.0), // purple
     B(0, 1.05, 1.0), // magenta
   ],
-  bloom: { amount: 0.28, radius: 0.004 },
+  bloom: { amount: 0.14, radius: 0.004 },
   halation: { amount: 0.65, threshold: 0.84, radius: 0.009, tint: [1.0, 0.26, 0.07] },
-  grain: { amount: 0.055, cells: 2300, chroma: 0.42, shadows: 0.75, highlights: 0.3 },
+  grain: { amount: 0.04, cells: 2400, chroma: 0.35, shadows: 0.7, highlights: 0.25 },
 };
 
 /**
@@ -383,9 +383,9 @@ const acacia: Look = {
     B(-10, 0.75, 1.04), // purple
     B(0, 0.95, 1.0), // magenta
   ],
-  bloom: { amount: 0.22, radius: 0.004 },
+  bloom: { amount: 0.1, radius: 0.004 },
   halation: { amount: 0.3, threshold: 0.86, radius: 0.006, tint: [1.0, 0.34, 0.1] },
-  grain: { amount: 0.055, cells: 2300, chroma: 0.5, shadows: 0.6, highlights: 0.45 },
+  grain: { amount: 0.036, cells: 2600, chroma: 0.35, shadows: 0.55, highlights: 0.4 },
 };
 
 /** The looks the web app offers. */
