@@ -243,10 +243,13 @@ Each run uses the current time as the build number, so builds never clash. The w
 
 Checked on a GitHub macOS runner (Xcode 26.6, iPhone 17 Pro simulator, iOS 26.5):
 
-- The project builds.
-- Each of the eight films, rendered natively, matches the web app's render of the same photo: 1.5 to 1.9 levels out of 255 on average, and no region of the picture more than 4.6 levels off. This covers the reworked films, the colour-keeping highlight curve, halation from light sources only, and bloom.
+- The project builds, for the simulator and (unsigned) for a real iPhone. The second matters because the capture code is left out of simulator builds.
+- Each of the eight films, rendered natively, matches the web app's render of the same photo: 1.5 to 1.9 levels out of 255 on average, and no region of the picture more than 4.6 levels off. This covers the reworked films, the colour-keeping highlight curve, lens falloff, halation from light sources only, and bloom.
 - Lamp light: a warm lamp cast in a dim room is half corrected, daylight and photos with no exposure data are left alone, only lamp-coloured casts are touched, and the correction changes the developed photo.
 - The sliding film strip and the scrolling film row, seen in the simulator screenshots: the loaded film sits in the middle, and tapping a name moves the strip.
+- The raw route, on one real iPhone 12 Pro raw file read by Apple's own decoder in the simulator: the file's sideways preview is turned upright, the scan is trusted as the same scene as the phone's picture (likeness 0.93), it comes out within 7% of the phone's overall brightness, it is trimmed to 3:2, written as HEIC, and developed. The same run saved the scan and the films made from it, which were looked at next to the phone's picture.
+- The raw route's sums on made-up scenes: exposure follows the subject when the phone has darkened the sky, a different scene or a blank decode is not trusted, a hazy frame is stretched and a bright sky gets a long shoulder, and the highlight curve never clips or turns back.
+- The 3:2 viewfinder, seen in the simulator screenshots.
 - Frame size survives, strength zero gives back the original, grain changes with its seed, and a saved recipe reads back the same.
 - The journey runs in the simulator with a stand-in for the sensor: allow access, switch films, take a shot, open Your photos, develop four photos in Salt, open one in the viewer, preview it in another film, then undo the batch.
 
@@ -258,6 +261,8 @@ Not tested:
 - The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
 - Developing a single photo from the viewer, and its Back to original button.
 - Raw capture on a real phone. The simulator has no camera, so whether the phone delivers the raw file alongside the photo, how long a shot takes to develop, and how the result looks next to the phone's own photo are all still to be seen on a device. The fallbacks mean a failure here should cost quality, not photos.
+- Raw files from an iPhone 17 or 18 Pro. The scan's numbers were tuned on twelve raw files from iPhone 12 Pro to 16 Pro Max, in a stand-in for Apple's decoder that agreed with the real one to about 1% on the one file both were run on. Newer phones store raw files differently, and none could be found to test with.
+- The scan on people under warm lamps. The sample files had one indoor face and one lit sports hall, both of which came out well, but no lamp-lit room.
 - HEIC, Live Photo and 48MP inputs in the library. The test photos were 1600 pixel JPEGs.
 - Large batches, and memory use while developing them.
 

@@ -62,7 +62,7 @@ enum Scan {
         /// Where the highlight shoulder starts, and where the frame's brightest parts end up.
         var knee: Float = 0.45
         var white: Float = 0.95
-        var saturation: Float = 1.08
+        var saturation: Float = 1.18
         /// How much of their colour highlights keep through the shoulder.
         var keep: Float = 0.6
     }
