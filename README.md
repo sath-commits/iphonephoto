@@ -213,6 +213,8 @@ The film maths is the web pipeline ported to Core Image with four Metal kernels,
 
 `ios/NegativeTests` renders the stock demo photo in each look and compares it with what the web app produces for the same photo (`ref-<look>.jpg`). `ScanTests.swift` covers the raw route: the exposure match, the trust check, the per-frame levels, the highlight curve, the 3:2 trim, and a run over real raw files when the `NEG_RAW` folder holds any. If you retune a look, rebuild those references: run `node scripts/tune.cjs --in public/demo --only before --edge 1600`, then shrink each result to 400 pixels wide and save it over the matching file.
 
+`scripts/rawlab/scan.py` is a stand-in for the raw scan that runs on any computer: give it Apple ProRAW files and it writes the phone's picture and the app's scan side by side, ready for `scripts/tune.cjs`. It is how the scan's numbers were tuned, and they are written in both places, so change `Scan.Settings` and the script together.
+
 `.github/workflows/ios.yml` builds the app and runs the tests on a macOS runner. It downloads one public-domain iPhone raw file from raw.pixls.us for the raw test (the test is skipped if the download fails). It also compiles the app for a real iPhone, unsigned, because the camera code is left out of simulator builds. It runs only when someone starts it by hand from the Actions tab. It does not release anything.
 
 ### Get it on your phone without a Mac (TestFlight)
