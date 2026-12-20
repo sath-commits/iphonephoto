@@ -14,7 +14,7 @@ concurrency:
 jobs:
   test:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +36,14 @@ jobs:
           sleep 5
           ls "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Media/DCIM/"* || true
 
+      # Real iPhone raw files for the raw path's test, from a public-domain sample archive.
+      # If the download fails the test simply has nothing to read.
+      - name: Raw samples
+        run: |
+          mkdir -p raw
+          curl -fsSL --retry 2 -m 240 -o raw/a.dng "https://raw.pixls.us/data/Apple/iPhone%2012%20Pro/IMG_1361.DNG" || rm -f raw/a.dng
+          ls -la raw
+
       - name: Build
         working-directory: ios
         run: |
@@ -48,8 +56,8 @@ jobs:
         working-directory: ios
         run: |
           set -o pipefail
-          TEST_RUNNER_NEG_OUT="$GITHUB_WORKSPACE/out" xcodebuild test-without-building -project Negative.xcodeproj -scheme Negative -destination "id=$UDID" -derivedDataPath ../dd -only-testing:NegativeTests 2>&1 \
-            | tee ../out/unit.log | grep -E "error|Test Case|LOOKDIFF|\*\* TEST|Executed|XCTAssert" | tail -80
+          TEST_RUNNER_NEG_OUT="$GITHUB_WORKSPACE/out" TEST_RUNNER_NEG_RAW="$GITHUB_WORKSPACE/raw" xcodebuild test-without-building -project Negative.xcodeproj -scheme Negative -destination "id=$UDID" -derivedDataPath ../dd -only-testing:NegativeTests 2>&1 \
+            | tee ../out/unit.log | grep -E "error|Test Case|LOOKDIFF|RAWSCAN|RAWLIGHT|\*\* TEST|Executed|XCTAssert" | tail -120
 
       - name: Develop flow in the simulator
         if: success() || steps.engine.outcome == 'failure'
@@ -58,6 +66,16 @@ jobs:
           set -o pipefail
           TEST_RUNNER_NEG_OUT="$GITHUB_WORKSPACE/out" xcodebuild test-without-building -project Negative.xcodeproj -scheme Negative -destination "id=$UDID" -derivedDataPath ../dd -only-testing:NegativeUITests 2>&1 \
             | tee ../out/ui.log | grep -E "error|Test Case|UIFLOW|\*\* TEST|Executed|XCTAssert" | tail -80
+
+      # The camera's capture code is left out of simulator builds, so compile it for a phone too.
+      # Nothing is signed and nothing is uploaded.
+      - name: Build for a real iPhone (unsigned)
+        if: success() || failure()
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project Negative.xcodeproj -scheme Negative -destination "generic/platform=iOS" -derivedDataPath ../dd-device CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee ../out/device.log | grep -E "error|warning: [^(]|BUILD|\*\*" | grep -v "appintentsmetadataprocessor" | tail -60
 
       - uses: actions/upload-artifact@v4
         if: always()

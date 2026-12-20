@@ -13,7 +13,7 @@ final class FilmFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var currentLook = Look.alpine
     private var pool: CVPixelBufferPool?
     private var poolSize = CGSize.zero
-    private var frame: UInt32 = 0
+    private var count: UInt32 = 0
     private var readBrightness: (() -> Float?)?
     private var balance = Balance.none
     private var balanced = false
@@ -41,22 +41,23 @@ final class FilmFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         show(CIImage(cvPixelBuffer: pixels), at: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
     }
 
-    /// Develops one frame and puts it on screen.
-    func show(_ image: CIImage, at time: CMTime) {
+    /// Develops one frame and puts it on screen, at the shape the photo will have.
+    func show(_ frame: CIImage, at time: CMTime) {
+        let image = Frame.crop(frame)
         let extent = image.extent
         guard let target = buffer(width: Int(extent.width), height: Int(extent.height)) else { return }
 
         // A new grain pattern every frame, the way film grain shimmers when projected.
-        frame &+= 1
+        count &+= 1
 
         // The same colour correction the saved photo gets, measured a few times a second
         // and eased in, so the picture doesn't flicker as the framing changes.
-        if frame % 10 == 1 {
+        if count % 10 == 1 {
             let wanted = Balance.gains(for: image, brightness: brightness?(), context: engine.context)
             balance = balanced ? balance + (wanted - balance) * 0.35 : wanted
             balanced = true
         }
-        let film = engine.develop(image, look: look, seed: 17 &+ (frame % 4096), draft: true, balance: balance)
+        let film = engine.develop(image, look: look, seed: 17 &+ (count % 4096), draft: true, balance: balance)
         engine.context.render(film, to: target, bounds: extent, colorSpace: FilmEngine.sRGB)
 
         var format: CMVideoFormatDescription?

@@ -68,14 +68,44 @@ static inline float3 toneCurve(float3 x, float4 curve, float keep) {
     return mix(each, kept, keep);
 }
 
+// A shoulder that leaves everything under `knee` alone and eases what is above it in:
+// the slope starts at 1 and falls away, and the curve never rises more than `length` above the knee.
+static inline float3 shoulderOf(float3 x, float knee, float length) {
+    float3 over = max(x - float3(knee), float3(0.0f));
+    return mix(x, float3(knee) + length * over / (float3(length) + over), step(float3(knee), x));
+}
+
+// The base render for a raw frame: sensor light in, an ordinary picture out, ready for a film.
+// It does what a lab scanner does with a negative, with numbers worked out per frame (see Scan):
+// one exposure, a black level, contrast, and a shoulder that eases the highlights in.
+// Nothing is sharpened and nothing is brightened area by area.
+// p = (gain, black, contrast, extra contrast above the pivot), q = (knee, shoulder length, saturation, keep)
+float4 filmBase(sample_t s, float4 p, float4 q) {
+    const float pivot = 0.18f;
+    float3 x = max(s.rgb, float3(0.0f)) * p.x;
+    x = max(x - float3(p.y), float3(0.0f)) / (1.0f - p.y);
+    float l = max(lumaOf(x), 1e-6f);
+    float power = (l > pivot ? p.z * p.w : p.z) - 1.0f;
+    x *= pow(l / pivot, power);
+    // Highlights: part channel by channel (which pales them, as film does), part in proportion (which keeps their colour).
+    float mx = max(max(x.r, max(x.g, x.b)), 1e-6f);
+    float3 each = shoulderOf(x, q.x, q.y);
+    float3 kept = x * (shoulderOf(float3(mx), q.x, q.y).r / mx);
+    float3 y = mix(each, kept, q.w);
+    float yl = lumaOf(y);
+    y = float3(yl) + (y - float3(yl)) * q.z;
+    return float4(clamp(y, float3(0.0f), float3(1.0f)), 1.0f);
+}
+
 // Stages 3 and 4: exposure, white balance, tone curve, film colour, black floor.
 // misc = (gain, shadowRange, saturation, density)
 // hue*/chroma*/light* hold the eight hue bands, four per vector.
 // keep = how much of their colour bright areas hold through the shoulder.
+// lens = (frame width, frame height, stops of falloff at the corners, unused)
 float4 filmDevelop(sample_t s, float4 misc, float3 wb, float4 curve, float3 black,
                    float3 shadowTint, float3 highTint,
                    float4 hueA, float4 hueB, float4 chromaA, float4 chromaB,
-                   float4 lightA, float4 lightB, float keep) {
+                   float4 lightA, float4 lightB, float keep, float4 lens, destination dest) {
     const float centers[8] = { 25.0f, 55.0f, 100.0f, 140.0f, 195.0f, 255.0f, 305.0f, 345.0f };
     float3 bands[8] = {
         float3(hueA.x, chromaA.x, lightA.x), float3(hueA.y, chromaA.y, lightA.y),
@@ -85,7 +115,13 @@ float4 filmDevelop(sample_t s, float4 misc, float3 wb, float4 curve, float3 blac
     };
     float gain = misc.x, shadowRange = misc.y, sat = misc.z, density = misc.w;
 
-    float3 c = s.rgb * gain * wb;
+    // Lens falloff: less light reaches the corners of the frame. It goes in ahead of the
+    // curve, as light, so corners darken the way underexposed film does.
+    float2 fromCentre = dest.coord() - 0.5f * lens.xy;
+    float r2 = dot(fromCentre, fromCentre) / (0.25f * dot(lens.xy, lens.xy));
+    float falloff = exp2(-lens.z * smoothstep(0.25f, 1.0f, r2));
+
+    float3 c = s.rgb * gain * wb * falloff;
     c = toneCurve(c, curve, keep);
 
     // Per-hue shifts and chroma in OKLCh.

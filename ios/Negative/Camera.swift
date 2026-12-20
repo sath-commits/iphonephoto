@@ -62,6 +62,13 @@ final class Camera: NSObject, ObservableObject {
     private var rotation: AVCaptureDevice.RotationCoordinator?
     private var configured = false
     private var shots: [Int64: Shot] = [:]
+    /// The size raw frames are taken at, or nil when this camera has none. See `Scan`.
+    private var rawSize: CMVideoDimensions?
+    /// Raw shots in a row that came to nothing: no frame, or one that couldn't be used. After
+    /// two, this camera takes the phone's picture alone until the app restarts or the camera is flipped.
+    private var rawMisses = 0
+    /// Lets one shot develop at a time.
+    private static let darkroom = Darkroom()
     private let place = Place()
     #if targetEnvironment(simulator)
     private var standIn: StandIn?
@@ -151,6 +158,16 @@ final class Camera: NSObject, ObservableObject {
             .max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
             output.maxPhotoDimensions = best
         }
+
+        // Raw frames, on the phones that have them (the Pro models): the sensor's light before
+        // the phone sharpens and brightens it, which is what the films are best made from.
+        // 12 megapixels is the size every lens gives, and more than 35mm film resolves.
+        output.isAppleProRAWEnabled = output.isAppleProRAWSupported
+        rawMisses = 0
+        rawSize = output.isAppleProRAWEnabled
+            ? sizes.filter({ Int($0.width) * Int($0.height) <= 13_000_000 })
+                .max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) })
+            : nil
 
         // Viewfinder frames arrive upright, and mirrored for selfies like a mirror would show.
         if let connection = video.connection(with: .video) {
@@ -272,15 +289,23 @@ final class Camera: NSObject, ObservableObject {
         #if targetEnvironment(simulator)
         shutterCount += 1
         if let data = standIn?.original {
-            develop(data, recipe: recipe, location: spot)
+            develop(data, raw: nil, recipe: recipe, location: spot)
         } else {
             pending -= 1
         }
         #else
         queue.async {
-            let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
+            // A raw frame and the phone's own picture of the same instant, where the camera has raw.
+            let settings: AVCapturePhotoSettings
+            if let raw = self.rawFormat() {
+                settings = AVCapturePhotoSettings(rawPixelFormatType: raw.format, processedFormat: [AVVideoCodecKey: AVVideoCodecType.hevc])
+                settings.maxPhotoDimensions = raw.size
+            } else {
+                settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
+                settings.maxPhotoDimensions = self.output.maxPhotoDimensions
+            }
+            let wantsRaw = settings.rawPhotoPixelFormatType != 0
             settings.photoQualityPrioritization = .balanced
-            settings.maxPhotoDimensions = self.output.maxPhotoDimensions
             settings.flashMode = .off
             if let connection = self.output.connection(with: .video), let angle = self.rotation?.videoRotationAngleForHorizonLevelCapture,
                connection.isVideoRotationAngleSupported(angle) {
@@ -290,17 +315,20 @@ final class Camera: NSObject, ObservableObject {
                 onShutter: { [weak self] in
                     DispatchQueue.main.async { self?.shutterCount += 1 }
                 },
-                onData: { [weak self] id, data in
+                onDone: { [weak self] id, photo, raw in
                     guard let self else { return }
-                    self.queue.async { self.shots[id] = nil }
-                    guard let data else {
+                    self.queue.async {
+                        self.shots[id] = nil
+                        if wantsRaw, raw == nil { self.rawMisses += 1 }
+                    }
+                    guard photo != nil || raw != nil else {
                         DispatchQueue.main.async {
                             self.pending -= 1
                             self.problem = "That shot didn't come out. Try again."
                         }
                         return
                     }
-                    self.develop(data, recipe: recipe, location: spot)
+                    self.develop(photo, raw: raw, recipe: recipe, location: spot)
                 })
             self.shots[settings.uniqueID] = shot
             self.output.capturePhoto(with: settings, delegate: shot)
@@ -308,28 +336,59 @@ final class Camera: NSObject, ObservableObject {
         #endif
     }
 
+    /// The raw format and size to shoot with, or nil to take the phone's picture alone.
+    /// Everything is asked of the output at the moment of the shot, since asking the camera
+    /// for a format it doesn't have right now is a crash, not an error.
+    private func rawFormat() -> (format: OSType, size: CMVideoDimensions)? {
+        guard rawMisses < 2, output.isAppleProRAWEnabled, let size = rawSize,
+              output.availablePhotoCodecTypes.contains(.hevc),
+              size.width <= output.maxPhotoDimensions.width, size.height <= output.maxPhotoDimensions.height,
+              let format = output.availableRawPhotoPixelFormatTypes.first(where: { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) })
+        else { return nil }
+        return (format, size)
+    }
+
     /// Develops the shot and saves it as one library photo: the film version on
-    /// top, the camera's original underneath, so Revert in Photos brings it back.
-    private func develop(_ original: Data, recipe: Recipe, location: CLLocation?) {
+    /// top, the plain picture underneath, so Revert in Photos brings it back.
+    ///
+    /// With a raw frame, the plain picture is the app's own scan of it and the film is made
+    /// from that. Without one, or if the raw frame can't be trusted, both come from the
+    /// phone's picture, as they always did.
+    private func develop(_ photo: Data?, raw: Data?, recipe: Recipe, location: CLLocation?) {
         Task.detached(priority: .userInitiated) {
+            // One at a time: each holds a whole frame in memory, and a burst of shots all
+            // developing together is how an app gets closed by the system.
+            await Camera.darkroom.enter()
             let engine = FilmEngine.shared
             var thumbnail: UIImage?
             var failure: String?
             var savedID: String?
             do {
-                guard let source = CIImage(data: original, options: [.applyOrientationProperty: true]) else { throw DevelopError.unreadable }
-                let balance = Developer.balance(for: source, engine: engine)
-                let film = Developer.film(from: source, recipe: recipe, engine: engine, balance: balance)
+                let phone = photo.flatMap { CIImage(data: $0, options: [.applyOrientationProperty: true]) }
+                let scanned = raw.flatMap { Camera.scan($0, like: phone, engine: engine) }
+                if raw != nil {
+                    let worked = scanned != nil
+                    self.queue.async { self.rawMisses = worked ? 0 : self.rawMisses + 1 }
+                }
+                let plain = scanned ?? phone.flatMap { Camera.trimmed($0, engine: engine) }
+                // If the plain picture can't be written at the film's shape, the phone's file is kept as it came.
+                guard let original = plain?.file ?? photo, let source = plain?.image ?? phone else { throw DevelopError.unreadable }
+                let type = plain?.type ?? "heic"
+
+                // Dim rooms are measured on the saved plain picture, which is what the lab would measure later.
+                let saved = plain.flatMap { CIImage(data: $0.file, options: [.applyOrientationProperty: true]) } ?? source
+                let balance = Balance.gains(for: saved, brightness: Balance.brightness(from: source.properties), context: engine.context)
+                let film = Developer.film(from: source, recipe: recipe, engine: engine, balance: balance, note: plain?.note ?? "photo, untrimmed")
                 guard let jpeg = engine.jpegData(film) else { throw DevelopError.unreadable }
 
                 // The little picture on the lab button: develop a small copy, which is quick.
-                let scale = 240 / max(source.extent.width, source.extent.height)
-                let small = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                let scale = 240 / max(saved.extent.width, saved.extent.height)
+                let small = saved.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
                 if let picture = engine.cgImage(engine.develop(small, look: Look.named(recipe.look), adjust: recipe.adjust, balance: balance)) {
                     thumbnail = UIImage(cgImage: picture)
                 }
 
-                let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".heic")
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + type)
                 try original.write(to: file)
                 let adjustment = PHAdjustmentData(
                     formatIdentifier: Recipe.formatIdentifier, formatVersion: Recipe.formatVersion,
@@ -363,6 +422,7 @@ final class Camera: NSObject, ObservableObject {
             } catch {
                 failure = "That photo couldn't be saved."
             }
+            await Camera.darkroom.leave()
             let shown = thumbnail, message = failure, id = savedID
             await MainActor.run {
                 self.pending -= 1
@@ -371,6 +431,42 @@ final class Camera: NSObject, ObservableObject {
                 if let id { self.onSaved?(id, recipe.look) }
             }
         }
+    }
+
+    /// The app's own scan of a raw frame: the picture to make the film from, the file to keep
+    /// as the original, and a short note on how it went. Nil when the frame can't be trusted.
+    private static func scan(_ raw: Data, like phone: CIImage?, engine: FilmEngine) -> Plain? {
+        guard let reference = phone ?? Scan.preview(from: raw),
+              let result = Scan.render(raw, like: reference, engine: engine)
+        else { return nil }
+        let properties = upright(phone?.properties ?? Scan.properties(from: raw))
+        // Rendered once here. The file and the film are both made from it, and decoding a raw frame twice is slow.
+        let frame = Frame.crop(result.image)
+        let image = (engine.settled(frame) ?? frame).settingProperties(properties)
+        guard let file = engine.fileData(image) else { return nil }
+        let plan = result.plan
+        let note = String(
+            format: "raw gain %.2f like %.2f black %.3f high %.2f shoulder %.2f",
+            plan.gain, plan.likeness, plan.black, plan.highlights, min(plan.length, 99))
+        return Plain(image: image, file: file.data, type: file.type, note: note)
+    }
+
+    /// The phone's own picture at the film's shape, for cameras and shots without a raw frame.
+    private static func trimmed(_ phone: CIImage, engine: FilmEngine) -> Plain? {
+        let image = Frame.crop(phone).settingProperties(upright(phone.properties))
+        guard let file = engine.fileData(image) else { return nil }
+        return Plain(image: image, file: file.data, type: file.type, note: "photo")
+    }
+
+    /// The camera's metadata for a picture whose pixels are already upright.
+    private static func upright(_ properties: [String: Any]) -> [String: Any] {
+        var properties = properties
+        properties[kCGImagePropertyOrientation as String] = 1
+        if var tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
+            tiff[kCGImagePropertyTIFFOrientation as String] = 1
+            properties[kCGImagePropertyTIFFDictionary as String] = tiff
+        }
+        return properties
     }
 
     func clearProblem() {
@@ -390,6 +486,38 @@ final class Camera: NSObject, ObservableObject {
     #endif
 }
 
+/// The plain picture a film is made from, and that Photos keeps underneath as the original.
+private struct Plain {
+    let image: CIImage
+    /// The picture as a file, and the file's type ("heic" or "jpg").
+    let file: Data
+    let type: String
+    /// A few words on how it was made, kept in the photo for troubleshooting.
+    let note: String
+}
+
+/// A queue of one for developing shots.
+private actor Darkroom {
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func enter() async {
+        if !busy {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func leave() {
+        if waiting.isEmpty {
+            busy = false
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
+}
+
 /// What a save produced, carried out of the Photos change block.
 private final class SaveResult: @unchecked Sendable {
     var id: String?
@@ -399,11 +527,14 @@ private final class SaveResult: @unchecked Sendable {
 /// Receives one capture's callbacks.
 private final class Shot: NSObject, AVCapturePhotoCaptureDelegate {
     private let onShutter: () -> Void
-    private let onData: (Int64, Data?) -> Void
+    private let onDone: (Int64, Data?, Data?) -> Void
+    /// The phone's own picture, and the raw frame when one was asked for.
+    private var photo: Data?, raw: Data?
 
-    init(onShutter: @escaping () -> Void, onData: @escaping (Int64, Data?) -> Void) {
+    /// - Parameter onDone: Called once per shot with its id, the phone's picture and the raw frame. Either can be missing.
+    init(onShutter: @escaping () -> Void, onDone: @escaping (Int64, Data?, Data?) -> Void) {
         self.onShutter = onShutter
-        self.onData = onData
+        self.onDone = onDone
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, willCapturePhotoFor resolvedSettings: AVCaptureResolvedPhotoSettings) {
@@ -411,7 +542,12 @@ private final class Shot: NSObject, AVCapturePhotoCaptureDelegate {
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        onData(photo.resolvedSettings.uniqueID, error == nil ? photo.fileDataRepresentation() : nil)
+        guard error == nil, let data = photo.fileDataRepresentation() else { return }
+        if photo.isRawPhoto { raw = data } else { self.photo = data }
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        onDone(resolvedSettings.uniqueID, photo, raw)
     }
 }
 
