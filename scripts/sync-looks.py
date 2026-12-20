@@ -41,7 +41,7 @@ for m in re.finditer(r"\nconst (\w+): Look = \{(.*?)\n\};", ts, re.S):
         id: "{look_id}", name: {field(body, 'name').replace("'", '"')}, blurb: {field(body, 'blurb').replace("'", '"')},
         soften: {field(body, 'soften')}, exposure: {field(body, 'exposure')}, wb: {field(body, 'wb')},
         contrast: {field(body, 'contrast')}, pivot: {field(body, 'pivot')}, knee: {field(body, 'knee')}, white: {field(body, 'white')}, keep: {field(body, 'keep')},
-        black: {field(body, 'black')},
+        black: {field(body, 'black')}, vignette: {field(body, 'vignette')},
         shadowTint: {field(body, 'shadowTint')}, shadowRange: {field(body, 'shadowRange')},
         highlightTint: {field(body, 'highlightTint')},
         saturation: {field(body, 'saturation')}, density: {field(body, 'density')},

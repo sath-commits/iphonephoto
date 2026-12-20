@@ -214,7 +214,7 @@ export class FilmPipeline {
     if (!this.targets.has('halA')) this.target('halA', 4, 4, true);
     if (!this.targets.has('bloomA')) this.target('bloomA', 4, 4, true);
     if (devKey !== this.devKey) {
-      this.develop(s, this.previewTex, rect, w, h, Math.max(w, h), softKey === this.softKey);
+      this.develop(s, this.previewTex, rect, w, h, w, h, [0, 0, 1, 1], softKey === this.softKey);
       this.softKey = softKey;
       this.devKey = devKey;
     }
@@ -270,8 +270,8 @@ export class FilmPipeline {
     this.invalidate(); // tiles reuse the preview's render targets
     this.tileTex = this.uploadSrgb(tile, false);
     const full: [number, number, number, number] = [0, 0, 1, 1];
-    const frameLong = Math.max(frameW, frameH);
-    this.develop(s, this.tileTex, full, tileW, tileH, frameLong);
+    const frameRect: [number, number, number, number] = [frameX / frameW, frameY / frameH, tileW / frameW, tileH / frameH];
+    this.develop(s, this.tileTex, full, tileW, tileH, frameW, frameH, frameRect);
     const target = this.target('out8', tileW, tileH, false);
     this.finish(
       s,
@@ -279,7 +279,7 @@ export class FilmPipeline {
       full,
       frameW,
       frameH,
-      [frameX / frameW, frameY / frameH, tileW / frameW, tileH / frameH],
+      frameRect,
       tileW,
       tileH,
       target,
@@ -310,10 +310,13 @@ export class FilmPipeline {
     srcRect: [number, number, number, number],
     w: number,
     h: number,
-    frameLong: number,
+    frameW: number,
+    frameH: number,
+    frameRect: [number, number, number, number],
     reuseSoftened = false,
   ): void {
     const gl = this.gl;
+    const frameLong = Math.max(frameW, frameH);
     const a = this.target('a', w, h, true);
     const b = this.target('b', w, h, true);
 
@@ -336,7 +339,7 @@ export class FilmPipeline {
     // 3 + 4. tone and colour
     this.use('develop', b);
     this.bind(0, a.tex);
-    this.developUniforms(s, [0, 0, 1, 1], true);
+    this.developUniforms(s, [0, 0, 1, 1], true, frameRect, frameW / frameH);
     this.draw('develop');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -405,7 +408,7 @@ export class FilmPipeline {
     const b = this.target('halB', w, h, true);
     this.use('develop', a);
     this.bind(0, this.previewTex!);
-    this.developUniforms(s, [crop.x, crop.y, crop.w, crop.h], false);
+    this.developUniforms(s, [crop.x, crop.y, crop.w, crop.h], false, [0, 0, 1, 1], frameAspect);
     this.draw('halation develop');
     const sigma = Math.max(0.5, s.look.halation.radius * HAL_LONG_EDGE);
     this.blur(a, b, sigma, 0, s.look.halation.threshold);
@@ -426,7 +429,7 @@ export class FilmPipeline {
     const b = this.target('bloomB', w, h, true);
     this.use('develop', a);
     this.bind(0, this.previewTex!);
-    this.developUniforms(s, [crop.x, crop.y, crop.w, crop.h], false);
+    this.developUniforms(s, [crop.x, crop.y, crop.w, crop.h], false, [0, 0, 1, 1], frameAspect);
     this.draw('bloom develop');
     const sigma = Math.max(0.5, s.look.bloom.radius * BLOOM_LONG_EDGE);
     this.blur(a, b, sigma, 0, -1);
@@ -444,9 +447,22 @@ export class FilmPipeline {
     this.draw(`blur ${to.w}x${to.h}`);
   }
 
-  private developUniforms(s: RenderSettings, rect: [number, number, number, number], encoded: boolean): void {
+  /**
+   * @param frameRect Where the output sits inside the whole frame (the lens falloff is centred on the frame).
+   * @param frameAspect The whole frame's width over its height.
+   */
+  private developUniforms(
+    s: RenderSettings,
+    rect: [number, number, number, number],
+    encoded: boolean,
+    frameRect: [number, number, number, number],
+    frameAspect: number,
+  ): void {
     const { look, adjust, stages } = s;
     const p = 'develop';
+    this.u1f(p, 'u_vignette', look.vignette);
+    this.u4(p, 'u_frameRect', frameRect);
+    this.u2(p, 'u_frameAspect', Math.min(1, frameAspect), Math.min(1, 1 / frameAspect));
     this.u1i(p, 'u_tex', 0);
     this.u4(p, 'u_uvRect', rect);
     this.u1i(p, 'u_loadEncoded', encoded ? 1 : 0);

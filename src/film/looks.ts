@@ -37,6 +37,8 @@ export interface Look {
   keep: number;
   /** Black floor per channel, linear. Sets how far above pure black the darkest tone sits, and its tint. */
   black: [number, number, number];
+  /** Lens falloff: how many stops darker the corners of the frame are than its middle. */
+  vignette: number;
 
   // Stage 4: film colour
   /** Tint multiplied into shadows and low midtones. */
@@ -105,6 +107,7 @@ const alpine: Look = {
   white: 0.92,
   keep: 0.6,
   black: [0.0046, 0.0036, 0.0031],
+  vignette: 0.4,
   shadowTint: [0.95, 1.02, 1.02],
   shadowRange: 0.22,
   highlightTint: [1.03, 1.0, 0.93],
@@ -142,6 +145,7 @@ const riviera: Look = {
   white: 0.96,
   keep: 0.6,
   black: [0.0012, 0.0012, 0.0014],
+  vignette: 0.4,
   shadowTint: [0.96, 1.0, 1.05],
   shadowRange: 0.12,
   highlightTint: [1.0, 1.0, 1.0],
@@ -179,6 +183,7 @@ const dune: Look = {
   white: 0.84,
   keep: 0.5,
   black: [0.0022, 0.001, 0.0004],
+  vignette: 0.4,
   shadowTint: [1.14, 0.97, 0.8],
   shadowRange: 0.2,
   highlightTint: [0.98, 1.01, 1.08],
@@ -216,6 +221,7 @@ const coast: Look = {
   white: 0.8,
   keep: 0.5,
   black: [0.0026, 0.0015, 0.0008],
+  vignette: 0.35,
   shadowTint: [1.1, 0.98, 0.86],
   shadowRange: 0.16,
   highlightTint: [1.075, 0.975, 0.935],
@@ -254,6 +260,7 @@ const station: Look = {
   white: 0.92,
   keep: 0,
   black: [0.002, 0.002, 0.002],
+  vignette: 0.5,
   shadowTint: [1.0, 1.0, 1.0],
   shadowRange: 0.15,
   highlightTint: [1.012, 1.0, 0.98],
@@ -292,6 +299,7 @@ const garden: Look = {
   white: 0.93,
   keep: 0.5,
   black: [0.0034, 0.0031, 0.0031],
+  vignette: 0.3,
   shadowTint: [1.0, 1.0, 1.01],
   shadowRange: 0.18,
   highlightTint: [1.025, 1.0, 0.965],
@@ -330,6 +338,7 @@ const avenue: Look = {
   white: 0.94,
   keep: 0.6,
   black: [0.0018, 0.0024, 0.0034],
+  vignette: 0.5,
   shadowTint: [0.9, 1.0, 1.08],
   shadowRange: 0.16,
   highlightTint: [1.05, 1.0, 0.95],
@@ -368,6 +377,7 @@ const acacia: Look = {
   white: 0.96,
   keep: 0.6,
   black: [0.0016, 0.0018, 0.0022],
+  vignette: 0.5,
   shadowTint: [0.98, 1.0, 1.02],
   shadowRange: 0.16,
   highlightTint: [1.02, 1.0, 0.97],

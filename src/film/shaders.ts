@@ -100,6 +100,9 @@ uniform float u_knee;
 uniform float u_white;
 uniform float u_keep;
 uniform vec3 u_black;
+uniform float u_vignette;     // stops of lens falloff at the corners
+uniform vec4 u_frameRect;     // where this output sits inside the frame (xy offset, zw scale)
+uniform vec2 u_frameAspect;   // frame w,h divided by its long edge
 
 uniform vec3 u_shadowTint;
 uniform float u_shadowRange;
@@ -175,7 +178,11 @@ void main() {
   float shot = lightLevel(c);   // kept in alpha for the halation map
 
   if (u_stageTone) {
-    c *= u_gain * u_wb;
+    // Lens falloff: less light reaches the corners of the frame. It goes in ahead of the
+    // curve, as light, so corners darken the way underexposed film does.
+    vec2 d = (u_frameRect.xy + v_uv * u_frameRect.zw - 0.5) * u_frameAspect;
+    float r2 = dot(d, d) / (0.25 * dot(u_frameAspect, u_frameAspect));
+    c *= u_gain * u_wb * exp2(-u_vignette * smoothstep(0.25, 1.0, r2));
     c = toneCurve(c);
   }
 

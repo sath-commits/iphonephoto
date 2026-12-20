@@ -157,14 +157,16 @@ struct CameraView: View {
             )
             .simultaneousGesture(
                 SpatialTapGesture().onEnded { tap in
-                    // The sensor is landscape; the screen is portrait.
-                    camera.focus(at: CGPoint(x: tap.location.y / geo.size.height, y: 1 - tap.location.x / geo.size.width))
+                    // The sensor is landscape; the screen is portrait. The picture shows the
+                    // middle of the sensor's short side, so a tap across it covers only that much.
+                    let across = 0.5 + (0.5 - tap.location.x / geo.size.width) * Frame.keptOfSensorShortSide
+                    camera.focus(at: CGPoint(x: tap.location.y / geo.size.height, y: across))
                     mark(tap.location)
                 }
             )
             .animation(.easeOut(duration: 0.2), value: camera.bias != 0)
         }
-        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .aspectRatio(1 / Frame.aspect, contentMode: .fit)
         .padding(.horizontal, 6)
     }
 

@@ -46,10 +46,19 @@ enum Developer {
 
     /// The film version of a decoded photo, carrying the camera's metadata over.
     /// The pixels are upright after decoding, so the orientation tags are reset to match.
-    /// - Parameter balance: The colour correction to use, if it was already measured.
-    static func film(from source: CIImage, recipe: Recipe, engine: FilmEngine = .shared, balance: SIMD3<Float>? = nil) -> CIImage {
+    /// - Parameters:
+    ///   - balance: The colour correction to use, if it was already measured.
+    ///   - note: A few words on how the photo was made, kept in the file for troubleshooting.
+    static func film(
+        from source: CIImage, recipe: Recipe, engine: FilmEngine = .shared, balance: SIMD3<Float>? = nil, note: String? = nil
+    ) -> CIImage {
         var properties = source.properties
         properties[kCGImagePropertyOrientation as String] = 1
+        if let note {
+            var exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+            exif[kCGImagePropertyExifUserComment as String] = "Negative: \(recipe.look), \(note)"
+            properties[kCGImagePropertyExifDictionary as String] = exif
+        }
         if var tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
             tiff[kCGImagePropertyTIFFOrientation as String] = 1
             properties[kCGImagePropertyTIFFDictionary as String] = tiff

@@ -65,6 +65,8 @@ struct Look: Identifiable {
     /// How much of their colour bright areas keep through the shoulder: 0 fades them toward grey, 1 holds it all.
     var keep: Float
     var black: SIMD3<Float>
+    /// Lens falloff: how many stops darker the corners of the frame are than its middle.
+    var vignette: Float
     var shadowTint: SIMD3<Float>
     var shadowRange: Float
     var highlightTint: SIMD3<Float>
@@ -83,7 +85,7 @@ extension Look {
         id: "alpine", name: "Moss", blurb: "Muted mountain film. Olive greens, pale cyan sky.",
         soften: 0.00055, exposure: 0.1, wb: [1.04, 1.0, 0.93],
         contrast: 1.16, pivot: 0.19, knee: 0.42, white: 0.92, keep: 0.6,
-        black: [0.0046, 0.0036, 0.0031],
+        black: [0.0046, 0.0036, 0.0031], vignette: 0.4,
         shadowTint: [0.95, 1.02, 1.02], shadowRange: 0.22,
         highlightTint: [1.03, 1.0, 0.93],
         saturation: 0.98, density: 0.2,
@@ -100,7 +102,7 @@ extension Look {
         id: "riviera", name: "Lagoon", blurb: "Vivid lake film. Turquoise water, golden greens.",
         soften: 0.0005, exposure: 0.0, wb: [1.0, 1.0, 1.0],
         contrast: 1.24, pivot: 0.2, knee: 0.45, white: 0.96, keep: 0.6,
-        black: [0.0012, 0.0012, 0.0014],
+        black: [0.0012, 0.0012, 0.0014], vignette: 0.4,
         shadowTint: [0.96, 1.0, 1.05], shadowRange: 0.12,
         highlightTint: [1.0, 1.0, 1.0],
         saturation: 1.08, density: 0.34,
@@ -117,7 +119,7 @@ extension Look {
         id: "dune", name: "Ochre", blurb: "Golden and earthy. Brown shadows, matte whites.",
         soften: 0.0004, exposure: 0.08, wb: [1.17, 0.975, 0.76],
         contrast: 1.2, pivot: 0.2, knee: 0.36, white: 0.84, keep: 0.5,
-        black: [0.0022, 0.001, 0.0004],
+        black: [0.0022, 0.001, 0.0004], vignette: 0.4,
         shadowTint: [1.14, 0.97, 0.8], shadowRange: 0.2,
         highlightTint: [0.98, 1.01, 1.08],
         saturation: 0.97, density: 0.34,
@@ -134,7 +136,7 @@ extension Look {
         id: "coast", name: "Salt", blurb: "Sun-bleached seaside. Dusty teal, sand, peach whites.",
         soften: 0.00045, exposure: 0.18, wb: [1.03, 1.0, 0.95],
         contrast: 1.18, pivot: 0.19, knee: 0.34, white: 0.8, keep: 0.5,
-        black: [0.0026, 0.0015, 0.0008],
+        black: [0.0026, 0.0015, 0.0008], vignette: 0.35,
         shadowTint: [1.1, 0.98, 0.86], shadowRange: 0.16,
         highlightTint: [1.075, 0.975, 0.935],
         saturation: 1.04, density: 0.36,
@@ -152,7 +154,7 @@ extension Look {
         id: "acacia", name: "Acacia", blurb: "Bright safari film. Lime grass, light cyan sky, red earth.",
         soften: 0.0005, exposure: 0.18, wb: [1.02, 1.0, 0.97],
         contrast: 1.16, pivot: 0.18, knee: 0.4, white: 0.96, keep: 0.6,
-        black: [0.0016, 0.0018, 0.0022],
+        black: [0.0016, 0.0018, 0.0022], vignette: 0.5,
         shadowTint: [0.98, 1.0, 1.02], shadowRange: 0.16,
         highlightTint: [1.02, 1.0, 0.97],
         saturation: 1.08, density: 0.18,
@@ -170,7 +172,7 @@ extension Look {
         id: "garden", name: "Linen", blurb: "Soft and gentle. Kind to faces, quiet greens.",
         soften: 0.00055, exposure: 0.22, wb: [1.02, 1.0, 0.975],
         contrast: 1.06, pivot: 0.19, knee: 0.4, white: 0.93, keep: 0.5,
-        black: [0.0034, 0.0031, 0.0031],
+        black: [0.0034, 0.0031, 0.0031], vignette: 0.3,
         shadowTint: [1.0, 1.0, 1.01], shadowRange: 0.18,
         highlightTint: [1.025, 1.0, 0.965],
         saturation: 1.0, density: 0.1,
@@ -188,7 +190,7 @@ extension Look {
         id: "avenue", name: "Ember", blurb: "Night film. Cool shadows, warm lights that glow.",
         soften: 0.0005, exposure: 0.1, wb: [0.9, 1.0, 1.15],
         contrast: 1.2, pivot: 0.18, knee: 0.46, white: 0.94, keep: 0.6,
-        black: [0.0018, 0.0024, 0.0034],
+        black: [0.0018, 0.0024, 0.0034], vignette: 0.5,
         shadowTint: [0.9, 1.0, 1.08], shadowRange: 0.16,
         highlightTint: [1.05, 1.0, 0.95],
         saturation: 1.0, density: 0.28,
@@ -206,7 +208,7 @@ extension Look {
         id: "station", name: "Graphite", blurb: "Black and white. Deep sky, bright skin, heavy grain.",
         soften: 0.00045, exposure: 0.12, wb: [1.0, 1.0, 1.0],
         contrast: 1.24, pivot: 0.19, knee: 0.44, white: 0.92, keep: 0,
-        black: [0.002, 0.002, 0.002],
+        black: [0.002, 0.002, 0.002], vignette: 0.5,
         shadowTint: [1.0, 1.0, 1.0], shadowRange: 0.15,
         highlightTint: [1.012, 1.0, 0.98],
         saturation: 0.0, density: 0.0,

@@ -21,6 +21,7 @@ final class FilmEngine {
     private let developKernel: CIColorKernel
     private let isolateKernel: CIColorKernel
     private let finishKernel: CIColorKernel
+    private let baseKernel: CIColorKernel
 
     init() {
         let bundle = Bundle(for: FilmEngine.self)
@@ -31,6 +32,7 @@ final class FilmEngine {
             developKernel = try CIColorKernel(functionName: "filmDevelop", fromMetalLibraryData: data)
             isolateKernel = try CIColorKernel(functionName: "filmIsolate", fromMetalLibraryData: data)
             finishKernel = try CIColorKernel(functionName: "filmFinish", fromMetalLibraryData: data)
+            baseKernel = try CIColorKernel(functionName: "filmBase", fromMetalLibraryData: data)
         } catch {
             fatalError("The film kernels failed to load: \(error)")
         }
@@ -72,6 +74,7 @@ final class FilmEngine {
         guard let dev = developKernel.apply(extent: extent, arguments: [
             soft, u.misc, u.wb, u.curve, u.black, u.shadowTint, u.highTint,
             u.hueA, u.hueB, u.chromaA, u.chromaB, u.lightA, u.lightB, look.keep,
+            CIVector(x: extent.width, y: extent.height, z: CGFloat(look.vignette), w: 0),
         ]) else { return source }
 
         // Stage 5: the halation map. Isolate highlights at low resolution, blur them wide.
@@ -121,6 +124,65 @@ final class FilmEngine {
         scale < 1
             ? image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1.0])
             : image
+    }
+
+    /// The base render of a raw frame's light to its plan (see `Scan`): exposure, black,
+    /// contrast, and a shoulder that eases the highlights in instead of clipping them.
+    func base(_ light: CIImage, plan: Scan.Plan, settings: Scan.Settings) -> CIImage? {
+        let (p, q) = Scan.kernelArguments(plan: plan, settings: settings)
+        return baseKernel.apply(extent: light.extent, arguments: [light, p, q])
+    }
+
+    /// Renders an image once and hands back the finished pixels. For a picture that feeds
+    /// several outputs (a raw frame costs a lot to decode), so the work isn't repeated for each.
+    func settled(_ image: CIImage) -> CIImage? {
+        let extent = image.extent
+        guard !extent.isInfinite, extent.width >= 1, extent.height >= 1,
+              let space = CGColorSpace(name: CGColorSpace.linearSRGB),
+              let pixels = context.createCGImage(image, from: extent, format: .RGBA16, colorSpace: space)
+        else { return nil }
+        return CIImage(cgImage: pixels).transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+    }
+
+    /// The brightness of an image on a `size` by `size` grid, in linear light, row by row.
+    /// The image is squeezed to fit, so two pictures of one scene give grids that line up.
+    func brightnessGrid(_ image: CIImage, size: Int) -> [Float]? {
+        let extent = image.extent
+        guard !extent.isInfinite, extent.width >= 1, extent.height >= 1, size > 0 else { return nil }
+        let sy = CGFloat(size) / extent.height, sx = CGFloat(size) / extent.width
+        // Edges are extended before shrinking, so the border pixels aren't mixed with nothing.
+        let small = image.clampedToExtent()
+            .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: sy, kCIInputAspectRatioKey: sx / sy])
+        let bounds = CGRect(x: (extent.minX * sx).rounded(), y: (extent.minY * sy).rounded(), width: CGFloat(size), height: CGFloat(size))
+        var pixels = [Float](repeating: 0, count: size * size * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            context.render(small, toBitmap: base, rowBytes: size * 4 * MemoryLayout<Float>.size, bounds: bounds, format: .RGBAf, colorSpace: Self.linearSRGB)
+        }
+        var grid = [Float](repeating: 0, count: size * size)
+        for i in 0..<(size * size) {
+            let o = i * 4
+            let r = pixels[o], g = pixels[o + 1], b = pixels[o + 2]
+            let y: Float = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            guard y.isFinite else { return nil }
+            grid[i] = max(y, 0)
+        }
+        return grid
+    }
+
+    /// An image as HEIC data in Display P3. Metadata set on the image (`settingProperties`) is kept.
+    func heicData(_ image: CIImage, quality: CGFloat = 0.9) -> Data? {
+        guard let p3 = CGColorSpace(name: CGColorSpace.displayP3) else { return nil }
+        return context.heifRepresentation(
+            of: image, format: .RGBA8, colorSpace: p3,
+            options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality])
+    }
+
+    /// An image as a file to keep: HEIC where the device can write it, JPEG otherwise.
+    func fileData(_ image: CIImage) -> (data: Data, type: String)? {
+        if let heic = heicData(image) { return (heic, "heic") }
+        if let jpeg = jpegData(image, quality: 0.95) { return (jpeg, "jpg") }
+        return nil
     }
 
     /// Draws an image into an 8-bit sRGB bitmap.

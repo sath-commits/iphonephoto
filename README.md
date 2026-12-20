@@ -76,12 +76,13 @@ Processing is in linear light on 16-bit float render targets, in this order:
 1. Decode JPEG, PNG or HEIC with EXIF rotation applied, sRGB to linear.
 2. Soften: a light blur sized to the frame, to take the edge off phone sharpening.
 3. Lamp light: in a dim room lit by warm lamps, half of the orange cast is taken out before the film sees the photo. See "Lamp light" below.
-4. Exposure, then a film tone curve with a soft shoulder and a tinted black floor. The shoulder mostly works on the strongest channel and keeps the others in proportion, so a pale sky keeps its colour instead of fading to white (`keep` in a look).
-5. Colour: white balance, per-hue shifts in OKLCh (eight hue bands), density-style saturation, split toning. A band that mutes a colour mutes it where it is strong and leaves pale colour alone.
-6. Halation: the light sources in the photo as shot (lamps, the sun, glints, anything the camera clipped) are blurred wide, tinted red-orange, and only the spill past their edges is added back. A sky the film has merely brightened does not glow.
-7. Bloom: a small share of the light (about a tenth) is spread a short way, 0.4% of the frame, as it does inside an emulsion. It is kept light on purpose: the film scans the looks are tuned to are sharp, with fine grain, and more bloom or grain than this reads as an effect.
-8. Grain: procedural, sized relative to frame width, mostly luminance, strongest in midtones.
-9. Encode to sRGB, optional 3:2 crop.
+4. Lens falloff: the corners of the frame get a little less light than the middle (a third to half a stop, `vignette` in a look), the way a real lens does it. It is applied to the light before the film sees it, so it darkens corners without greying them.
+5. Exposure, then a film tone curve with a soft shoulder and a tinted black floor. The shoulder mostly works on the strongest channel and keeps the others in proportion, so a pale sky keeps its colour instead of fading to white (`keep` in a look).
+6. Colour: white balance, per-hue shifts in OKLCh (eight hue bands), density-style saturation, split toning. A band that mutes a colour mutes it where it is strong and leaves pale colour alone.
+7. Halation: the light sources in the photo as shot (lamps, the sun, glints, anything the camera clipped) are blurred wide, tinted red-orange, and only the spill past their edges is added back. A sky the film has merely brightened does not glow.
+8. Bloom: a small share of the light (about a tenth) is spread a short way, 0.4% of the frame, as it does inside an emulsion. It is kept light on purpose: the film scans the looks are tuned to are sharp, with fine grain, and more bloom or grain than this reads as an effect.
+9. Grain: procedural, sized relative to frame width, mostly luminance, strongest in midtones.
+10. Encode to sRGB, optional 3:2 crop.
 
 ### Lamp light
 
@@ -168,7 +169,20 @@ Linen, Ember and Graphite were tuned by eye on a handful of test photos, with no
 
 **Camera.** The app opens on the camera, and the viewfinder already shows the film look, so what you see is what you get. The film names sit on a strip under the viewfinder, and the one in the middle is loaded. Slide the strip, tap a name, or swipe sideways across the viewfinder to load a different film. Drag up or down to brighten or darken, tap to focus, tap a lens pill to change lens. The shutter also works from the volume buttons and Camera Control.
 
-Each shot is saved to Apple Photos as one photo with two layers: the film version you see, and the untouched original underneath. "Revert" in the Photos app brings the original back at any time. Saving a new shot this way needs no confirmation.
+The frame is 3:2, the shape of a 35mm negative. The sensor is 4:3, so a strip is trimmed from each end of its short side, and the viewfinder shows exactly what is kept.
+
+Each shot is saved to Apple Photos as one photo with two layers: the film version you see, and a plain version underneath. "Revert" in the Photos app brings the plain one back at any time. Saving a new shot this way needs no confirmation.
+
+**Developed from the sensor, not from the phone's photo.** This is the biggest single thing behind the film look. A finished iPhone photo has already been through Apple's processing: shadows lifted, highlights pulled down region by region, edges sharpened, textures crisped. That is where the "phone look" comes from, and no film look laid on top can take it back out. So on phones that support Apple ProRAW (the Pro models), each shot also captures the sensor's own data, and the app makes its own plain picture from it:
+
+1. Decode the raw file to linear light with Apple's sharpening, contrast and most of its local tone mapping turned off.
+2. Set the exposure from the phone's own photo of the same shot, measured on a coarse grid. The phone's metering is good; it is only its rendering that we don't want. The match is made on the midtones, where the subject usually is, so a sky the phone has darkened doesn't drag the subject down with it. That is exposing for the subject and letting the highlights fall where they fall, which is how negative film is shot.
+3. Set black and white for the frame, the way a lab scanner does for each negative: take off the haze level, and if nothing in the frame comes near white, stretch the brighter half toward it (within limits, so fog stays fog).
+4. One highlight shoulder for the whole frame, as long as the frame needs. A sky several times brighter than white is eased in under white with its clouds intact, instead of being flattened area by area.
+
+That plain picture is what the film is developed from, and it is also what is saved as the original underneath, so developing the same shot again later in a different film starts from the same place.
+
+The raw route is checked on every shot. If the phone has no ProRAW, the raw file doesn't arrive, it won't decode, or its picture doesn't line up with the phone's photo, the app quietly uses the phone's photo instead. After two misses in a row it stops asking for raw until the app is restarted. Each saved photo carries a short note in its EXIF comment saying which route it took.
 
 **Your photos.** The thumbnail beside the shutter opens a contact sheet of your library, grouped by day. Photos added since you last developed are ticked for you. Pick a film, tap Develop, and the ticked photos are developed in place, again with the original kept underneath. Photos asks once per batch before it lets an app change existing photos. That prompt belongs to iOS and can't be removed. Undo puts the whole batch back.
 
@@ -186,18 +200,20 @@ The simulator has no camera. There the app uses the newest library photo as a st
 
 ### How it's built
 
-The film maths is the web pipeline ported to Core Image with three Metal kernels, working in linear light at 16-bit float.
+The film maths is the web pipeline ported to Core Image with four Metal kernels, working in linear light at 16-bit float.
 
 - `ios/Engine/Look.swift`: the constants for the eight films. They are written from `src/film/looks.ts` by `python3 scripts/sync-looks.py`, so tune on the web and run that.
-- `ios/Engine/FilmKernels.metal`: tone curve, OKLCh hue bands, split toning, halation, bloom and grain.
-- `ios/Engine/FilmEngine.swift`: stage order, the halation and bloom maps, JPEG output.
+- `ios/Engine/FilmKernels.metal`: lens falloff, tone curve, OKLCh hue bands, split toning, halation, bloom and grain, plus the plain render for raw files.
+- `ios/Engine/FilmEngine.swift`: stage order, the halation and bloom maps, JPEG and HEIC output.
+- `ios/Engine/Scan.swift`: turns a raw file into a plain picture. The decode settings, the per-frame plan (exposure, black, contrast, shoulder) worked out against the phone's photo, and the checks that decide whether the result can be trusted. Its constants are in `Scan.Settings`.
+- `ios/Engine/Frame.swift`: the 3:2 film frame.
 - `ios/Engine/Balance.swift`: the lamp light estimate. The camera measures it once per shot, the viewfinder every few frames, the library once per photo.
 - `ios/Negative/Camera.swift`, `FilmFeed.swift`, `CameraView.swift`: capture, the live film viewfinder, the camera screen.
 - `ios/Negative/Lab.swift`, `LabView.swift`, `PhotoViewer.swift`, `Developer.swift`: the library, batch develop, undo, the single-photo viewer, and writing edits back to Photos.
 
-`ios/NegativeTests` renders the stock demo photo in each look and compares it with what the web app produces for the same photo (`ref-<look>.jpg`). If you retune a look, rebuild those references: run `node scripts/tune.cjs --in public/demo --only before --edge 1600`, then shrink each result to 400 pixels wide and save it over the matching file.
+`ios/NegativeTests` renders the stock demo photo in each look and compares it with what the web app produces for the same photo (`ref-<look>.jpg`). `ScanTests.swift` covers the raw route: the exposure match, the trust check, the per-frame levels, the highlight curve, the 3:2 trim, and a run over real raw files when the `NEG_RAW` folder holds any. If you retune a look, rebuild those references: run `node scripts/tune.cjs --in public/demo --only before --edge 1600`, then shrink each result to 400 pixels wide and save it over the matching file.
 
-`.github/workflows/ios.yml` builds the app and runs the tests on a macOS runner. It runs only when someone starts it by hand from the Actions tab. It does not release anything.
+`.github/workflows/ios.yml` builds the app and runs the tests on a macOS runner. It downloads one public-domain iPhone raw file from raw.pixls.us for the raw test (the test is skipped if the download fails). It also compiles the app for a real iPhone, unsigned, because the camera code is left out of simulator builds. It runs only when someone starts it by hand from the Actions tab. It does not release anything.
 
 ### Get it on your phone without a Mac (TestFlight)
 
@@ -241,7 +257,8 @@ Not tested:
 - Anything on a real iPhone. That covers the camera itself, the live film viewfinder (speed, orientation, how it looks on the front camera), lens switching, focus and exposure, location tags, and the volume and Camera Control shutter.
 - The Photos confirmation when developing or reverting existing photos. The simulator did both without asking; a phone is expected to ask once per batch.
 - Developing a single photo from the viewer, and its Back to original button.
-- HEIC, ProRAW, Live Photo and 48MP inputs. The test photos were 1600 pixel JPEGs.
+- Raw capture on a real phone. The simulator has no camera, so whether the phone delivers the raw file alongside the photo, how long a shot takes to develop, and how the result looks next to the phone's own photo are all still to be seen on a device. The fallbacks mean a failure here should cost quality, not photos.
+- HEIC, Live Photo and 48MP inputs in the library. The test photos were 1600 pixel JPEGs.
 - Large batches, and memory use while developing them.
 
 ## Three tuning changes to try next
